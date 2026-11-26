@@ -1,0 +1,21 @@
+{
+  "name": "pixora-gallery-toolkit",
+  "version": "2.0.0",
+  "description": "PIXORA – Hybrid Android Gallery & Media Toolkit",
+  "main": "web/index.html",
+  "scripts": {
+    "sync": "npx cap sync android",
+    "open:android": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/app": "^6.0.1",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/filesystem": "^6.0.1",
+    "@capacitor/preferences": "^6.0.2",
+    "@capacitor/share": "^6.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "appId": "com.pixora.gallery",
+  "appName": "Pixora",
+  "webDir": "web",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0B1020",
+    "allowMixedContent": true
+  }
+}
