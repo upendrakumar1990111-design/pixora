@@ -25,10 +25,9 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK Licenses
-        run: |
-          yes | sdkmanager --licenses || true
+        with:
+          build-tools-version: 34.0.0
+          android-version: platform-34
 
       - name: Install Capacitor Dependencies
         run: |
