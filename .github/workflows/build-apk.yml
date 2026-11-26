@@ -8,7 +8,6 @@ on:
 jobs:
   build_apk:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout Pixora Code
         uses: actions/checkout@v4
@@ -26,14 +25,6 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: 'latest'
-
-      - name: Install Android SDK Packages
-        run: |
-          sdkmanager "platform-tools"
-          sdkmanager "platforms;android-35"
-          sdkmanager "build-tools;35.0.0"
 
       - name: Accept Android SDK Licenses
         run: |
