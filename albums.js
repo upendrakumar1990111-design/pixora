@@ -249,27 +249,30 @@ const PixoraAlbums = (() => {
             detailAlbumGrid.innerHTML = `
                 <div class="empty-gallery-box" style="grid-column: 1 / -1;">
                     <h4>This Album is Empty</h4>
-                    <p>${album.isCustom ? 'Tap "+ Add Photos" above to select photos from your gallery.' : 'No accessible media files in this folder.'}</p>
+                    <p>${album.isCustom ? 'Tap "+ Add / Remove Photos" above to select photos from your gallery.' : 'No accessible media files in this folder.'}</p>
                 </div>
             `;
             return;
         }
 
-        album.items.forEach(item => {
+        album.items.forEach((item, index) => {
             const isFav = PixoraStorage.isFavoriteUri(item.uri);
             const sizeLabel = PixoraMediaBridge.formatFileSize(item.sizeBytes);
+
+            const mediaVisual = item.type === 'video'
+                ? `<video src="${item.thumbUrl}#t=0.5" preload="metadata" muted playsinline></video>`
+                : `<img src="${item.thumbUrl}" alt="${item.name}" loading="lazy">`;
 
             const tile = document.createElement('div');
             tile.className = 'media-tile';
             tile.innerHTML = `
-                <img src="${item.thumbUrl}" alt="${item.name}" loading="lazy">
+                ${mediaVisual}
                 <span class="tile-folder-tag">${item.dateGroup}</span>
-                ${item.type === 'video' ? `<span class="tile-video-pill">▶ ${item.duration || 'VID'}</span>` : ''}
+                ${item.type === 'video' ? `<span class="tile-video-pill">▶ VID</span>` : ''}
                 <button class="tile-fav-btn ${isFav ? 'active' : ''}" title="Favorite">♥</button>
                 <div class="tile-meta-hover">${sizeLabel}</div>
             `;
 
-            // Favorite toggle inside album
             const favBtn = tile.querySelector('.tile-fav-btn');
             favBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -281,9 +284,12 @@ const PixoraAlbums = (() => {
                 }
             });
 
-            // Tile click preview
-            tile.addEventListener('click', () => {
-                window.showToast(`${item.name} (${item.width}×${item.height}, ${sizeLabel})`);
+            // Open Fullscreen Zoom Viewer on Tap inside Album
+            tile.addEventListener('click', (e) => {
+                if (e.target.closest('.tile-fav-btn')) return;
+                if (window.PixoraViewer) {
+                    window.PixoraViewer.openViewer(album.items, index);
+                }
             });
 
             detailAlbumGrid.appendChild(tile);
