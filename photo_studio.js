@@ -1059,3 +1059,4 @@ const PixoraPhotoStudio = (() => {
         close
     };
 })();
+window.PixoraPhotoStudio = PixoraPhotoStudio;
