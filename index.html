@@ -3,31 +3,62 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#0B1020" id="meta-theme-color">
-    <title>PIXORA – Gallery & Media Toolkit</title>
+    <meta name="theme-color" content="#080B14" id="meta-theme-color">
+    <title>PIXORA – 4D Liquid Glass Gallery & Media Toolkit</title>
+
+    <!-- Zero-Flicker Startup Theme & Device Performance Bootloader -->
+    <script>
+        (function () {
+            try {
+                var pref = localStorage.getItem('pixora_theme_pref') || localStorage.getItem('pixora_theme') || 'dark';
+                var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var resolved = pref === 'system' ? (sysDark ? 'dark' : 'light') : pref;
+                document.documentElement.setAttribute('data-theme', resolved);
+                document.documentElement.setAttribute('data-theme-pref', pref);
+                var meta = document.getElementById('meta-theme-color');
+                if (meta) meta.setAttribute('content', resolved === 'light' ? '#F7F8FC' : '#080B14');
+
+                var lowCores = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
+                var lowMem = navigator.deviceMemory && navigator.deviceMemory <= 3;
+                var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (lowCores || lowMem || reducedMotion) {
+                    document.documentElement.classList.add('perf-lite');
+                }
+            } catch (e) {}
+        })();
+    </script>
 
     <link rel="manifest" href="manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
+    <!-- 4D Ambient Liquid Glass Background Layers -->
+    <div class="liquid-ambient-stage" aria-hidden="true">
+        <div class="ambient-orb orb-purple"></div>
+        <div class="ambient-orb orb-cyan"></div>
+        <div class="ambient-orb orb-pink"></div>
+        <div class="liquid-grid-mesh"></div>
+    </div>
+
     <div class="android-app-shell">
 
-        <!-- ==================== TOP ANDROID APP BAR ==================== -->
-        <header class="top-appbar">
+        <!-- ==================== 4D LIQUID GLASS TOP APP BAR ==================== -->
+        <header class="top-appbar glass-panel-4d">
             <div class="brand-row">
                 <div class="app-logo" aria-hidden="true">
                     <svg viewBox="0 0 36 36" fill="none">
-                        <rect width="36" height="36" rx="10" fill="url(#pixora-grad)"/>
-                        <path d="M10 24L15 17.5L19 22L22.5 17L26.5 24H10Z" fill="#FFFFFF"/>
-                        <circle cx="14" cy="13" r="2.5" fill="#20D6C7"/>
+                        <rect width="36" height="36" rx="11" fill="url(#pixora-grad)"/>
+                        <path d="M9.5 24.5L15 17L19.2 21.8L22.8 16.5L27 24.5H9.5Z" fill="#FFFFFF"/>
+                        <circle cx="13.8" cy="12.5" r="2.5" fill="#22D3EE"/>
                         <defs>
                             <linearGradient id="pixora-grad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                                <stop stop-color="#7C5CFF"/>
-                                <stop offset="1" stop-color="#20D6C7"/>
+                                <stop stop-color="#8B5CF6"/>
+                                <stop offset="0.55" stop-color="#7C3AED"/>
+                                <stop offset="1" stop-color="#06B6D4"/>
                             </linearGradient>
                         </defs>
                     </svg>
@@ -35,21 +66,28 @@
                 <div>
                     <div class="title-with-badge">
                         <h1 class="app-title" id="topbar-title">Photos</h1>
-                        <span class="runtime-pill" id="runtime-badge">Hybrid Mode</span>
+                        <span class="runtime-pill" id="runtime-badge">4D Glass</span>
                     </div>
                     <p class="app-subtitle">Your Media. Your Tools. Your Privacy.</p>
                 </div>
             </div>
 
             <div class="top-actions">
-                <button class="icon-btn" id="btn-refresh-media" title="Refresh MediaStore" aria-label="Refresh Media">
+                <button class="icon-btn bouncy-press" id="btn-toggle-select-mode" title="Multi-Select Photos" aria-label="Select Mode">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="4"/>
+                        <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+
+                <button class="icon-btn bouncy-press" id="btn-refresh-media" title="Refresh MediaStore" aria-label="Refresh Media">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M23 4v6h-6M1 20v-6h6" stroke-linecap="round" stroke-linejoin="round"/>
                         <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </button>
 
-                <button class="icon-btn" id="btn-theme-toggle" title="Switch Theme" aria-label="Switch Theme">
+                <button class="icon-btn bouncy-press" id="btn-theme-toggle" title="Cycle Theme (Light / Dark / System)" aria-label="Switch Theme">
                     <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <circle cx="12" cy="12" r="5"/>
                         <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke-linecap="round"/>
@@ -61,6 +99,21 @@
             </div>
         </header>
 
+        <!-- ==================== FLOATING MULTI-SELECT GLASS TOOLBAR ==================== -->
+        <div id="selection-action-bar" class="selection-glass-bar glass-panel-4d hidden" role="toolbar" aria-label="Selection Actions">
+            <div class="sel-left">
+                <button class="icon-btn-sm bouncy-press" id="btn-cancel-selection" title="Exit Selection">&times;</button>
+                <strong id="selection-count-label">0 selected</strong>
+            </div>
+            <div class="sel-actions">
+                <button class="btn-secondary btn-sm bouncy-press" id="btn-sel-all">All</button>
+                <button class="btn-secondary btn-sm bouncy-press" id="btn-sel-fav" title="Favorite Selected">♥</button>
+                <button class="btn-secondary btn-sm bouncy-press" id="btn-sel-convert">Convert</button>
+                <button class="btn-primary btn-sm bouncy-press" id="btn-sel-pdf">To PDF</button>
+                <button class="btn-danger btn-sm bouncy-press" id="btn-sel-delete">Hide</button>
+            </div>
+        </div>
+
         <!-- ==================== MAIN SCROLLABLE VIEWPORT ==================== -->
         <main class="main-viewport" id="main-viewport">
 
@@ -69,8 +122,7 @@
                  ============================================================ -->
             <section id="tab-photos" class="tab-view active">
 
-                <!-- Android Media Permission Status Banner -->
-                <div class="permission-banner" id="permission-banner">
+                <div class="permission-banner glass-panel-4d tilt-card" id="permission-banner">
                     <div class="perm-icon">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="3" y="3" width="18" height="18" rx="3"/>
@@ -82,31 +134,29 @@
                         <h4 id="perm-title">Android MediaStore Bridge</h4>
                         <p id="perm-desc">Automatic photo & video discovery from Camera, Screenshots, and WhatsApp.</p>
                     </div>
-                    <button class="btn-primary btn-sm" id="btn-grant-permission">+ New Photo</button>
+                    <button class="btn-primary btn-sm bouncy-press" id="btn-grant-permission">Rescan</button>
                 </div>
 
-                <!-- Search & Media Filter Bar -->
                 <div class="gallery-toolbar">
                     <div class="search-box">
                         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="11" cy="11" r="8"/>
                             <path d="M21 21l-4.35-4.35" stroke-linecap="round"/>
                         </svg>
-                        <input type="search" id="photos-search-input" class="search-input" placeholder="Search photos, videos, dates, or folders..." autocomplete="off">
+                        <input type="search" id="photos-search-input" class="search-input glass-input" placeholder="Search photos, videos, dates, or folders..." autocomplete="off">
                     </div>
 
                     <div class="filter-bar">
                         <div class="chip-group" id="media-type-chips">
-                            <button class="filter-chip active" data-filter="all">All Media</button>
-                            <button class="filter-chip" data-filter="image">Photos</button>
-                            <button class="filter-chip" data-filter="video">Videos</button>
-                            <button class="filter-chip" data-filter="favorite">♥ Favorites</button>
+                            <button class="filter-chip bouncy-press active" data-filter="all">All Media</button>
+                            <button class="filter-chip bouncy-press" data-filter="image">Photos</button>
+                            <button class="filter-chip bouncy-press" data-filter="video">Videos</button>
+                            <button class="filter-chip bouncy-press" data-filter="favorite">♥ Favorites</button>
                         </div>
                         <span class="media-count-badge" id="photos-total-badge">0 items</span>
                     </div>
                 </div>
 
-                <!-- Loading Skeleton Grid -->
                 <div id="timeline-skeleton" class="skeleton-grid hidden">
                     <div class="skeleton-box"></div>
                     <div class="skeleton-box"></div>
@@ -114,19 +164,20 @@
                     <div class="skeleton-box"></div>
                     <div class="skeleton-box"></div>
                     <div class="skeleton-box"></div>
+                    <div class="skeleton-box"></div>
+                    <div class="skeleton-box"></div>
+                    <div class="skeleton-box"></div>
                 </div>
 
-                <!-- Chronological Media Timeline Container -->
                 <div id="chronological-timeline" class="timeline-container"></div>
 
             </section>
 
             <!-- ============================================================
-                 TAB 2: ALBUMS (PHASE 3 SMART FOLDERS & CUSTOM ALBUMS)
+                 TAB 2: ALBUMS (GLASS FOLDERS & CUSTOM COLLECTIONS)
                  ============================================================ -->
             <section id="tab-albums" class="tab-view">
 
-                <!-- MAIN ALBUMS OVERVIEW -->
                 <div id="albums-main-view">
                     <div class="section-top-bar">
                         <div>
@@ -134,51 +185,47 @@
                             <p>Auto-organized from Android MediaStore + Custom collections</p>
                         </div>
                         <div class="album-header-actions">
-                            <button class="btn-secondary btn-sm" id="btn-sort-albums">Sort: Count</button>
-                            <button class="btn-primary btn-sm" id="btn-new-album">+ New Album</button>
+                            <button class="btn-secondary btn-sm bouncy-press" id="btn-sort-albums">Sort: Count</button>
+                            <button class="btn-primary btn-sm bouncy-press" id="btn-new-album">+ New Album</button>
                         </div>
                     </div>
 
-                    <!-- Albums Summary Pill Bar -->
                     <div class="album-stats-row">
-                        <div class="album-stat-pill">
+                        <div class="album-stat-pill glass-panel-4d bouncy-press">
                             <strong id="album-stat-total">0</strong>
                             <span>Total Albums</span>
                         </div>
-                        <div class="album-stat-pill">
+                        <div class="album-stat-pill glass-panel-4d bouncy-press">
                             <strong id="album-stat-device">0</strong>
                             <span>Device Folders</span>
                         </div>
-                        <div class="album-stat-pill">
+                        <div class="album-stat-pill glass-panel-4d bouncy-press">
                             <strong id="album-stat-custom">0</strong>
                             <span>Custom Albums</span>
                         </div>
                     </div>
 
-                    <!-- Search Albums -->
                     <div class="search-box" style="margin-bottom: 14px;">
                         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="11" cy="11" r="8"/>
                             <path d="M21 21l-4.35-4.35" stroke-linecap="round"/>
                         </svg>
-                        <input type="search" id="albums-search-input" class="search-input" placeholder="Search Camera, WhatsApp, Screenshots, or custom albums..." autocomplete="off">
+                        <input type="search" id="albums-search-input" class="search-input glass-input" placeholder="Search Camera, WhatsApp, Screenshots, or custom albums..." autocomplete="off">
                     </div>
 
-                    <!-- Dynamic Albums Grid -->
                     <div class="albums-grid" id="albums-grid"></div>
                 </div>
 
-                <!-- INSIDE ALBUM DETAIL VIEW -->
                 <div id="album-detail-view" class="hidden">
                     <div class="album-detail-header">
-                        <button class="btn-secondary btn-sm" id="btn-back-to-albums">&larr; All Albums</button>
+                        <button class="btn-secondary btn-sm bouncy-press" id="btn-back-to-albums">&larr; All Albums</button>
                         <div class="album-detail-actions">
-                            <button class="btn-primary btn-sm hidden" id="btn-manage-custom-items">+ Add / Remove Photos</button>
-                            <button class="btn-danger btn-sm hidden" id="btn-delete-custom-album">Delete Album</button>
+                            <button class="btn-primary btn-sm bouncy-press hidden" id="btn-manage-custom-items">+ Add / Remove Photos</button>
+                            <button class="btn-danger btn-sm bouncy-press hidden" id="btn-delete-custom-album">Delete Album</button>
                         </div>
                     </div>
 
-                    <div class="album-detail-banner">
+                    <div class="album-detail-banner glass-panel-4d">
                         <div>
                             <span class="runtime-pill" id="detail-album-path">DCIM/Camera</span>
                             <h2 id="detail-album-title">Camera</h2>
@@ -192,19 +239,20 @@
             </section>
 
             <!-- ============================================================
-                 TAB 3: TOOLS (CONVERTER, PDF STUDIO, EDITOR, QR, VAULT)
+                 TAB 3: TOOLS (4D LIQUID GLASS TOOLKIT + DIRECT SUB-ACTIONS)
                  ============================================================ -->
             <section id="tab-tools" class="tab-view">
 
                 <div class="section-top-bar">
                     <div>
-                        <h2>Media & PDF Toolkit</h2>
-                        <p>100% on-device processing — zero external server uploads</p>
+                        <h2>4D Media & PDF Toolkit</h2>
+                        <p>100% on-device offline processing — zero server uploads</p>
                     </div>
                 </div>
 
+                <!-- Primary 6 Studio Glass Cards -->
                 <div class="tools-quick-grid">
-                    <button class="tool-tile" data-tool="image-converter" id="btn-open-converter">
+                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="image-converter">
                         <div class="tool-icon accent-pink">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <polyline points="17 1 21 5 17 9"/>
@@ -214,10 +262,10 @@
                             </svg>
                         </div>
                         <h4>Image Converter</h4>
-                        <span>JPG • PNG • WEBP • PDF</span>
+                        <span>JPG • PNG • WEBP • BMP</span>
                     </button>
 
-                    <button class="tool-tile" data-tool="pdf-studio">
+                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="pdf-studio">
                         <div class="tool-icon accent-purple">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -227,10 +275,10 @@
                             </svg>
                         </div>
                         <h4>PDF Studio</h4>
-                        <span>Merge • Split • PDF↔Img</span>
+                        <span>Img↔PDF • Merge • Split</span>
                     </button>
 
-                    <button class="tool-tile" data-tool="photo-editor">
+                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="photo-editor">
                         <div class="tool-icon accent-teal">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <circle cx="12" cy="12" r="3"/>
@@ -238,10 +286,10 @@
                             </svg>
                         </div>
                         <h4>Photo Studio</h4>
-                        <span>Resize • Compress • Crop</span>
+                        <span>Crop • Resize • Rotate • Filters</span>
                     </button>
 
-                    <button class="tool-tile" data-tool="qr-toolkit">
+                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="qr-toolkit">
                         <div class="tool-icon accent-green">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <rect x="3" y="3" width="7" height="7"/>
@@ -251,10 +299,10 @@
                             </svg>
                         </div>
                         <h4>QR Toolkit</h4>
-                        <span>Generate & Camera Scan</span>
+                        <span>Generator & Camera Scanner</span>
                     </button>
 
-                    <button class="tool-tile" data-tool="private-vault">
+                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="private-vault">
                         <div class="tool-icon accent-amber">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
@@ -262,10 +310,10 @@
                             </svg>
                         </div>
                         <h4>Private Vault</h4>
-                        <span>PIN-Protected Storage</span>
+                        <span>PIN-Protected Sandbox</span>
                     </button>
 
-                    <button class="tool-tile" data-tool="exif-inspector">
+                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="exif-inspector">
                         <div class="tool-icon accent-blue">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <circle cx="12" cy="12" r="10"/>
@@ -274,55 +322,152 @@
                             </svg>
                         </div>
                         <h4>EXIF & Metadata</h4>
-                        <span>View & Strip Photo Info</span>
+                        <span>Viewer & Privacy Removal</span>
                     </button>
+                </div>
+
+                <!-- Direct Launch Categorized Glass Action Pills (IMAGE / PDF / OTHER) -->
+                <div class="tools-category-stack">
+                    <div class="tool-category-card glass-panel-4d">
+                        <div class="cat-header">
+                            <span class="cat-dot pink"></span>
+                            <h4>IMAGE TOOLS</h4>
+                        </div>
+                        <div class="cat-pill-grid">
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-jpg">Convert to JPG</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-png">Convert to PNG</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-webp">Convert to WEBP</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-compress">Compress Image</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-resize">Resize Pixels</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-crop">Aspect Crop</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-rotate">Rotate & Flip</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-to-pdf">Image to PDF</button>
+                        </div>
+                    </div>
+
+                    <div class="tool-category-card glass-panel-4d">
+                        <div class="cat-header">
+                            <span class="cat-dot purple"></span>
+                            <h4>PDF TOOLS</h4>
+                        </div>
+                        <div class="cat-pill-grid">
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="pdf-to-jpg">PDF to JPG</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="pdf-to-png">PDF to PNG</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="pdf-merge">Merge PDF</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="pdf-split">Split PDF</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="pdf-compress">Compress PDF</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="pdf-rotate">Rotate Pages</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="pdf-extract">Extract Pages</button>
+                        </div>
+                    </div>
+
+                    <div class="tool-category-card glass-panel-4d">
+                        <div class="cat-header">
+                            <span class="cat-dot cyan"></span>
+                            <h4>PRIVACY, QR & METADATA</h4>
+                        </div>
+                        <div class="cat-pill-grid">
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="qr-gen">QR Generator</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="qr-scan">QR Scanner</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="meta-view">Metadata Viewer</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="meta-remove">Metadata Removal</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="vault-open">Private Vault 🔒</button>
+                        </div>
+                    </div>
                 </div>
 
             </section>
 
             <!-- ============================================================
-                 TAB 4: SETTINGS (PERMISSIONS, THEME, STORAGE, ABOUT)
+                 TAB 4: SETTINGS (LIGHT / DARK / SYSTEM THEME & CONTROL CENTER)
                  ============================================================ -->
             <section id="tab-settings" class="tab-view">
 
                 <div class="section-top-bar">
                     <div>
-                        <h2>App Settings</h2>
-                        <p>Manage Android permissions, theme, and local storage</p>
+                        <h2>Settings & 4D Appearance</h2>
+                        <p>Customize Liquid Glass theme, thumbnail density, and device storage</p>
                     </div>
                 </div>
 
                 <div class="settings-stack">
-                    <div class="setting-card">
+                    <!-- 3-Mode Theme Switcher (Light / Dark / System) -->
+                    <div class="setting-card glass-panel-4d" style="flex-direction:column;align-items:stretch;gap:12px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <div>
+                                <h4>Liquid Glass Appearance Mode</h4>
+                                <p>Switch between White Liquid Glass, Futuristic Dark Glass, or System</p>
+                            </div>
+                            <span class="status-tag teal" id="settings-theme-badge">DARK</span>
+                        </div>
+                        <div class="theme-segmented-control" id="theme-mode-selector">
+                            <button class="theme-seg-btn bouncy-press" data-theme-opt="light">☀️ Light Glass</button>
+                            <button class="theme-seg-btn bouncy-press active" data-theme-opt="dark">🌙 Dark Neon</button>
+                            <button class="theme-seg-btn bouncy-press" data-theme-opt="system">📱 System</button>
+                        </div>
+                    </div>
+
+                    <!-- Storage Quota Card -->
+                    <div class="setting-card glass-panel-4d" style="flex-direction:column;align-items:stretch;gap:8px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <div>
+                                <h4>On-Device App Storage Quota</h4>
+                                <p id="settings-storage-text">Calculating local IndexedDB & cache usage...</p>
+                            </div>
+                            <span class="status-tag teal" id="settings-storage-pct">Local</span>
+                        </div>
+                        <div class="glass-progress-track">
+                            <div id="settings-storage-bar" class="glass-progress-fill" style="width:8%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Grid Columns Switcher -->
+                    <div class="setting-card glass-panel-4d">
+                        <div>
+                            <h4>Gallery Grid Density</h4>
+                            <p>Tight, responsive thumbnail layout for your screen</p>
+                        </div>
+                        <div style="display:flex;gap:6px;" id="settings-grid-cols">
+                            <button class="btn-secondary btn-sm bouncy-press" data-cols="2">2 Col</button>
+                            <button class="btn-primary btn-sm bouncy-press" data-cols="3">3 Col</button>
+                            <button class="btn-secondary btn-sm bouncy-press" data-cols="4">4 Col</button>
+                        </div>
+                    </div>
+
+                    <!-- Android Media Permissions -->
+                    <div class="setting-card glass-panel-4d">
                         <div>
                             <h4>Android Media Permissions</h4>
                             <p id="settings-perm-status">READ_MEDIA_IMAGES & READ_MEDIA_VIDEO status</p>
                         </div>
-                        <span class="status-tag" id="settings-perm-badge">GRANTED</span>
+                        <span class="status-tag teal" id="settings-perm-badge">GRANTED</span>
                     </div>
 
-                    <div class="setting-card">
+                    <!-- Refresh Thumbnail Cache -->
+                    <div class="setting-card glass-panel-4d">
                         <div>
-                            <h4>Appearance Theme</h4>
-                            <p>Switch between Pixora Dark (#0B1020) and Daylight theme</p>
+                            <h4>Thumbnail Cache & Media Rescan</h4>
+                            <p>Rescan device folders for newly captured photos and videos</p>
                         </div>
-                        <button class="btn-secondary btn-sm" id="btn-settings-theme">Toggle Theme</button>
+                        <button class="btn-secondary btn-sm bouncy-press" id="btn-clear-cache">Rescan Now</button>
                     </div>
 
-                    <div class="setting-card">
+                    <!-- Reset All App Data -->
+                    <div class="setting-card glass-panel-4d">
                         <div>
-                            <h4>Thumbnail Cache & RAM</h4>
-                            <p>Lazy-loaded thumbnails protect your smartphone from memory crashes</p>
+                            <h4>Reset Application Data</h4>
+                            <p>Clear saved favorites, custom album lists, and Vault PIN</p>
                         </div>
-                        <button class="btn-secondary btn-sm" id="btn-clear-cache">Clear Cache</button>
+                        <button class="btn-danger btn-sm bouncy-press" id="btn-factory-reset">Reset Data</button>
                     </div>
 
-                    <div class="setting-card">
+                    <!-- Version Info -->
+                    <div class="setting-card glass-panel-4d">
                         <div>
-                            <h4>About PIXORA</h4>
-                            <p>Version 2.5.0 • Phase 5 Image Converter Studio</p>
+                            <h4>About PIXORA 4D</h4>
+                            <p>Version 4.0 Liquid Glass • Hybrid Android Gallery & Toolkit</p>
                         </div>
-                        <span class="status-tag teal">APK Ready</span>
+                        <span class="status-tag teal">v4.0 Glass</span>
                     </div>
                 </div>
 
@@ -330,9 +475,9 @@
 
         </main>
 
-        <!-- ==================== 4-TAB ANDROID BOTTOM NAVIGATION ==================== -->
-        <nav class="android-bottom-nav" aria-label="Primary Navigation">
-            <button class="nav-tab active" data-tab="tab-photos" data-title="Photos">
+        <!-- ==================== 4-TAB FLOATING LIQUID GLASS DOCK ==================== -->
+        <nav class="android-bottom-nav glass-panel-4d" aria-label="Primary Navigation">
+            <button class="nav-tab bouncy-press active" data-tab="tab-photos" data-title="Photos">
                 <div class="tab-pill">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <rect x="3" y="3" width="18" height="18" rx="3"/>
@@ -343,7 +488,7 @@
                 <span>Photos</span>
             </button>
 
-            <button class="nav-tab" data-tab="tab-albums" data-title="Albums">
+            <button class="nav-tab bouncy-press" data-tab="tab-albums" data-title="Albums">
                 <div class="tab-pill">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
@@ -352,7 +497,7 @@
                 <span>Albums</span>
             </button>
 
-            <button class="nav-tab" data-tab="tab-tools" data-title="Tools">
+            <button class="nav-tab bouncy-press" data-tab="tab-tools" data-title="Tools">
                 <div class="tab-pill">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <rect x="3" y="3" width="7" height="7" rx="1.5"/>
@@ -364,7 +509,7 @@
                 <span>Tools</span>
             </button>
 
-            <button class="nav-tab" data-tab="tab-settings" data-title="Settings">
+            <button class="nav-tab bouncy-press" data-tab="tab-settings" data-title="Settings">
                 <div class="tab-pill">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <circle cx="12" cy="12" r="3"/>
@@ -379,66 +524,59 @@
 
     <!-- ==================== CREATE CUSTOM ALBUM MODAL ==================== -->
     <div id="create-album-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog glass-panel-4d">
             <h3>Create New Album</h3>
             <p>Organize photos and videos into your own custom collection.</p>
-            <input type="text" id="input-custom-album-name" class="search-input" style="padding-left: 14px; margin-bottom: 16px;" placeholder="e.g., Family Trip, Documents, Best Shots..." maxlength="36">
+            <input type="text" id="input-custom-album-name" class="search-input glass-input" style="padding-left: 14px; margin-bottom: 16px;" placeholder="e.g., Family Trip, Documents, Best Shots..." maxlength="36">
             <div class="modal-btn-row">
-                <button class="btn-secondary btn-sm" id="btn-cancel-create-album">Cancel</button>
-                <button class="btn-primary btn-sm" id="btn-confirm-create-album">Create Album</button>
+                <button class="btn-secondary btn-sm bouncy-press" id="btn-cancel-create-album">Cancel</button>
+                <button class="btn-primary btn-sm bouncy-press" id="btn-confirm-create-album">Create Album</button>
             </div>
         </div>
     </div>
 
     <!-- ==================== ADD PHOTOS TO CUSTOM ALBUM PICKER MODAL ==================== -->
     <div id="album-picker-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-        <div class="modal-dialog modal-large">
+        <div class="modal-dialog modal-large glass-panel-4d">
             <div class="picker-top-bar">
                 <div>
                     <h3>Select Photos for Album</h3>
                     <p>Tap items to add or remove them from this album</p>
                 </div>
-                <button class="btn-primary btn-sm" id="btn-close-album-picker">Done</button>
+                <button class="btn-primary btn-sm bouncy-press" id="btn-close-album-picker">Done</button>
             </div>
             <div class="photo-grid picker-scroll-grid" id="album-picker-grid"></div>
         </div>
     </div>
 
-    <!-- Toast Notifications -->
-    <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
-    <!-- ==================== PHASE 4: FULLSCREEN MEDIA VIEWER MODAL ==================== -->
+    <!-- ==================== FULLSCREEN 4D GLASS MEDIA VIEWER MODAL ==================== -->
     <div id="fullscreen-viewer-modal" class="viewer-modal hidden" role="dialog" aria-modal="true">
-        <!-- Top Bar -->
-        <header class="viewer-topbar">
-            <button class="viewer-icon-btn" id="btn-viewer-close" title="Close">
-                &larr;
-            </button>
+        <header class="viewer-topbar glass-panel-4d">
+            <button class="viewer-icon-btn bouncy-press" id="btn-viewer-close" title="Back">&larr;</button>
             <div class="viewer-title-box">
                 <h4 id="viewer-file-name">media.jpg</h4>
                 <span id="viewer-counter">1 / 1</span>
             </div>
             <div class="viewer-top-actions">
-                <button class="viewer-icon-btn" id="btn-viewer-favorite" title="Favorite">♥</button>
-                <button class="viewer-icon-btn" id="btn-viewer-info" title="File Info">ℹ</button>
+                <button class="viewer-icon-btn bouncy-press" id="btn-viewer-favorite" title="Favorite">♥</button>
+                <button class="viewer-icon-btn bouncy-press" id="btn-viewer-share" title="Share">⤴</button>
+                <button class="viewer-icon-btn bouncy-press" id="btn-viewer-info" title="Details">ℹ</button>
             </div>
         </header>
 
-        <!-- Center Stage -->
         <div class="viewer-stage" id="viewer-stage">
-            <button class="viewer-arrow left" id="btn-viewer-prev">&lsaquo;</button>
+            <button class="viewer-arrow left bouncy-press" id="btn-viewer-prev">&lsaquo;</button>
             <div class="viewer-media-wrapper">
                 <img id="viewer-image" src="" alt="Fullscreen Preview">
                 <video id="viewer-video" class="hidden" controls playsinline></video>
             </div>
-            <button class="viewer-arrow right" id="btn-viewer-next">&rsaquo;</button>
+            <button class="viewer-arrow right bouncy-press" id="btn-viewer-next">&rsaquo;</button>
         </div>
 
-        <!-- Slide-Up File Info Sheet -->
-        <div id="viewer-info-sheet" class="viewer-info-sheet hidden">
+        <div id="viewer-info-sheet" class="viewer-info-sheet glass-panel-4d hidden">
             <div class="info-header">
-                <h4>File Specifications</h4>
-                <button class="icon-btn-sm" id="btn-close-info">&times;</button>
+                <h4>File Details & Specifications</h4>
+                <button class="viewer-icon-btn bouncy-press" id="btn-close-info" style="width:30px;height:30px;">&times;</button>
             </div>
             <div class="info-grid">
                 <div class="info-row"><span>Name</span><strong id="info-file-name">-</strong></div>
@@ -450,245 +588,34 @@
             </div>
         </div>
 
-        <!-- Bottom Toolbar -->
-        <footer class="viewer-bottombar">
+        <footer class="viewer-bottombar glass-panel-4d">
             <div class="viewer-zoom-group">
-                <button class="viewer-tool-btn" id="btn-viewer-zoom-out">&minus;</button>
-                <button class="viewer-tool-btn" id="btn-viewer-zoom-reset">100%</button>
-                <button class="viewer-tool-btn" id="btn-viewer-zoom-in">&#43;</button>
+                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-zoom-out" title="Zoom Out">&minus;</button>
+                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-zoom-reset" title="Reset Zoom">100%</button>
+                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-zoom-in" title="Zoom In">&#43;</button>
             </div>
             <div class="viewer-action-group">
-                <button class="viewer-tool-btn" id="btn-viewer-open-tools">Tools</button>
-                <button class="viewer-tool-btn" id="btn-viewer-share">Share</button>
-                <button class="viewer-tool-btn danger" id="btn-viewer-delete">Delete</button>
+                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-open-tools">Edit</button>
+                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-convert">Convert</button>
+                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-compress">Compress</button>
+                <button class="viewer-tool-btn danger bouncy-press" id="btn-viewer-delete">Delete</button>
             </div>
         </footer>
     </div>
 
-    <!-- ==================== PHASE 5: IMAGE CONVERTER STUDIO MODAL ==================== -->
-    <div id="converter-studio-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-        <div class="modal-dialog modal-large converter-dialog">
-            <!-- Header -->
-            <div class="picker-top-bar">
-                <div>
-                    <div class="title-with-badge">
-                        <h3>Image Converter Studio</h3>
-                        <span class="runtime-pill">100% Offline</span>
-                    </div>
-                    <p>Convert images between JPG, PNG, WEBP, BMP & Single PDF</p>
-                </div>
-                <div class="converter-header-btns">
-                    <button class="btn-secondary btn-sm" id="btn-converter-clear">Reset</button>
-                    <button class="btn-secondary btn-sm" id="btn-close-converter">&times; Close</button>
-                </div>
-            </div>
+    <!-- Toast Notifications -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-            <!-- Source Buttons: Device File Picker + Gallery Picker -->
-            <div class="converter-source-bar">
-                <button class="btn-primary btn-sm" id="btn-conv-browse-device">
-                    + Browse Device Files
-                </button>
-                <button class="btn-secondary btn-sm" id="btn-conv-pick-gallery">
-                    Select from Pixora Gallery
-                </button>
-                <input type="file" id="conv-file-input" accept="image/*" multiple class="hidden">
-                <span class="media-count-badge" id="conv-queue-badge">0 selected</span>
-            </div>
-
-            <!-- Optional Inline Gallery Picker Drawer -->
-            <div id="conv-gallery-drawer" class="conv-gallery-drawer hidden">
-                <div class="conv-drawer-header">
-                    <span>Tap gallery photos to add to queue:</span>
-                    <button class="btn-secondary btn-sm" id="btn-close-conv-gallery">Hide Gallery</button>
-                </div>
-                <div class="photo-grid conv-mini-grid" id="conv-gallery-grid"></div>
-            </div>
-
-            <!-- Selected Queue List -->
-            <div id="conv-queue-list" class="conv-queue-list">
-                <div class="conv-empty-state">
-                    No images selected yet. Tap <strong>+ Browse Device Files</strong> or <strong>Select from Pixora Gallery</strong>.
-                </div>
-            </div>
-
-            <!-- Conversion Controls -->
-            <div class="conv-controls-grid">
-                <div class="conv-control-box">
-                    <label for="conv-target-format">Target Format</label>
-                    <select id="conv-target-format" class="conv-select">
-                        <option value="image/jpeg">JPG — Standard Photo (.jpg)</option>
-                        <option value="image/png">PNG — Lossless Transparent (.png)</option>
-                        <option value="image/webp">WEBP — High Efficiency (.webp)</option>
-                        <option value="image/bmp">BMP — Uncompressed Bitmap (.bmp)</option>
-                        <option value="application/pdf">PDF — Merge Images to PDF (.pdf)</option>
-                    </select>
-                </div>
-
-                <div class="conv-control-box">
-                    <label for="conv-resize-scale">Resolution Scale</label>
-                    <select id="conv-resize-scale" class="conv-select">
-                        <option value="1">100% (Original Dimensions)</option>
-                        <option value="0.75">75% (Balanced Scale)</option>
-                        <option value="0.5">50% (Half Dimensions)</option>
-                        <option value="0.25">25% (Compact Thumbnail)</option>
-                    </select>
-                </div>
-
-                <div class="conv-control-box" id="conv-quality-box">
-                    <label for="conv-quality-slider">
-                        Compression Quality: <strong id="conv-quality-val">85%</strong>
-                    </label>
-                    <input type="range" id="conv-quality-slider" min="10" max="100" value="85" class="conv-range">
-                </div>
-            </div>
-
-            <!-- Convert Action Button -->
-            <div class="conv-action-bar">
-                <button class="btn-primary" id="btn-run-conversion" style="width: 100%;">
-                    Convert Now
-                </button>
-            </div>
-
-            <!-- Converted Output Results -->
-            <div id="conv-results-section" class="conv-results-section hidden">
-                <div class="conv-results-header">
-                    <h4>Converted Files Ready</h4>
-                    <button class="btn-primary btn-sm" id="btn-download-all-converted">Download All</button>
-                </div>
-                <div id="conv-results-list" class="conv-results-list"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ==================== PHASE 6: PDF STUDIO MODAL ==================== -->
-    <div id="pdf-studio-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
-        <div class="modal-dialog modal-large pdf-studio-dialog">
-            <!-- Header -->
-            <div class="picker-top-bar">
-                <div>
-                    <div class="title-with-badge">
-                        <h3>PDF Studio</h3>
-                        <span class="runtime-pill">On-Device Engine</span>
-                    </div>
-                    <p>Merge, split, rotate, reorder, and optimize PDF documents</p>
-                </div>
-                <div class="converter-header-btns">
-                    <button class="btn-secondary btn-sm" id="btn-pdf-reset">Reset</button>
-                    <button class="btn-secondary btn-sm" id="btn-close-pdf-studio">&times; Close</button>
-                </div>
-            </div>
-
-            <!-- Mode Switcher Tabs -->
-            <div class="pdf-mode-tabs" id="pdf-mode-tabs">
-                <button class="pdf-tab-btn active" data-mode="merge">Merge PDFs</button>
-                <button class="pdf-tab-btn" data-mode="split">Split / Extract</button>
-                <button class="pdf-tab-btn" data-mode="organize">Rotate & Organize</button>
-            </div>
-
-            <!-- ==================== MODE 1: MERGE PDFS ==================== -->
-            <div id="pdf-view-merge" class="pdf-mode-view">
-                <div class="converter-source-bar">
-                    <button class="btn-primary btn-sm" id="btn-pdf-merge-add">
-                        + Add PDF Files
-                    </button>
-                    <input type="file" id="pdf-merge-input" accept="application/pdf,.pdf" multiple class="hidden">
-                    <span class="media-count-badge" id="pdf-merge-count-badge">0 PDFs</span>
-                </div>
-
-                <div id="pdf-merge-list" class="conv-queue-list">
-                    <div class="conv-empty-state">
-                        Add 2 or more PDF files to merge them into a single document.
-                    </div>
-                </div>
-
-                <button class="btn-primary" id="btn-run-pdf-merge" style="width: 100%;">
-                    Merge & Save PDF
-                </button>
-            </div>
-
-            <!-- ==================== MODE 2: SPLIT / EXTRACT PAGES ==================== -->
-            <div id="pdf-view-split" class="pdf-mode-view hidden">
-                <div class="converter-source-bar">
-                    <button class="btn-primary btn-sm" id="btn-pdf-split-select">
-                        Select PDF to Split
-                    </button>
-                    <input type="file" id="pdf-split-input" accept="application/pdf,.pdf" class="hidden">
-                    <span class="media-count-badge" id="pdf-split-file-badge">No file loaded</span>
-                </div>
-
-                <div class="conv-controls-grid">
-                    <div class="conv-control-box">
-                        <label for="pdf-split-mode">Split Method</label>
-                        <select id="pdf-split-mode" class="conv-select">
-                            <option value="range">Extract Custom Page Range (Single PDF)</option>
-                            <option value="burst">Burst All Pages (Separate PDF per page)</option>
-                        </select>
-                    </div>
-
-                    <div class="conv-control-box" id="pdf-range-input-box">
-                        <label for="pdf-page-range">Page Numbers / Ranges (e.g., 1-3, 5)</label>
-                        <input type="text" id="pdf-page-range" class="conv-select" placeholder="e.g., 1-2, 4">
-                    </div>
-                </div>
-
-                <button class="btn-primary" id="btn-run-pdf-split" style="width: 100%;">
-                    Extract Pages
-                </button>
-            </div>
-
-            <!-- ==================== MODE 3: ORGANIZE, ROTATE & COMPRESS ==================== -->
-            <div id="pdf-view-organize" class="pdf-mode-view hidden">
-                <div class="converter-source-bar">
-                    <button class="btn-primary btn-sm" id="btn-pdf-org-select">
-                        Load PDF to Organize
-                    </button>
-                    <input type="file" id="pdf-org-input" accept="application/pdf,.pdf" class="hidden">
-                    <button class="btn-secondary btn-sm" id="btn-pdf-rotate-all">
-                        &#8635; Rotate All 90°
-                    </button>
-                    <span class="media-count-badge" id="pdf-org-count-badge">0 pages</span>
-                </div>
-
-                <!-- Page Cards Grid -->
-                <div id="pdf-org-pages-grid" class="pdf-pages-grid">
-                    <div class="conv-empty-state" style="grid-column: 1 / -1;">
-                        Load a PDF to rotate, reorder, or delete individual pages.
-                    </div>
-                </div>
-
-                <div class="pdf-compress-toggle">
-                    <label>
-                        <input type="checkbox" id="pdf-optimize-streams" checked>
-                        Enable stream compression & strip unused metadata objects
-                    </label>
-                </div>
-
-                <button class="btn-primary" id="btn-run-pdf-organize" style="width: 100%;">
-                    Save Organized PDF
-                </button>
-            </div>
-
-            <!-- Output Downloads Box -->
-            <div id="pdf-results-section" class="conv-results-section hidden">
-                <div class="conv-results-header">
-                    <h4>Generated PDF Files</h4>
-                    <button class="btn-primary btn-sm" id="btn-pdf-download-all">Download All</button>
-                </div>
-                <div id="pdf-results-list" class="conv-results-list"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Scripts -->
-    <!-- Scripts -->
-    <!-- Scripts -->
+    <!-- All Application Modules -->
     <script src="js/storage.js"></script>
     <script src="js/media.js"></script>
     <script src="js/albums.js"></script>
     <script src="js/viewer.js"></script>
     <script src="js/converter.js"></script>
     <script src="js/pdf_studio.js"></script>
-    <script src="js/app.js"></script>
     <script src="js/photo_studio.js"></script>
+    <script src="js/qr_toolkit.js"></script>
+    <script src="js/private_vault.js"></script>
+    <script src="js/app.js"></script>
 </body>
 </html>
