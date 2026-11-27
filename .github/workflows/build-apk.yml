@@ -23,19 +23,29 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          build-tools-version: 34.0.0
-          android-version: platform-34
+      - name: Organize Web Folder Structure Automatically
+        run: |
+          mkdir -p web/css web/js/libs web/assets/icons
+          [ -f index.html ] && cp index.html web/
+          [ -f manifest.json ] && cp manifest.json web/
+          [ -f style.css ] && cp style.css web/css/
+          for f in app.js storage.js media.js albums.js viewer.js converter.js pdf_studio.js photo_studio.js gallery.js; do
+            [ -f "$f" ] && cp "$f" web/js/
+          done
+          for lib in pdf-lib.min.js pdf.min.js pdf.worker.min.js; do
+            [ -f "$lib" ] && cp "$lib" web/js/libs/
+          done
 
-      - name: Install Capacitor Dependencies
+      - name: Install Capacitor & Sync Android Project
         run: |
           npm install
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
+          if [ -f "setup_android_apk.py" ]; then
+            python3 setup_android_apk.py --patch-android
+          fi
 
       - name: Build Debug APK with Gradle
         working-directory: ./android
