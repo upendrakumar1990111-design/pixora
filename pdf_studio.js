@@ -1732,3 +1732,4 @@ const PixoraPDFStudio = (() => {
         close
     };
 })();
+window.PixoraPDFStudio = PixoraPDFStudio;
