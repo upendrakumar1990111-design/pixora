@@ -26,14 +26,15 @@ jobs:
       - name: Organize Web Folder Structure Automatically
         run: |
           mkdir -p web/css web/js/libs web/assets/icons
-          [ -f index.html ] && cp index.html web/
-          [ -f manifest.json ] && cp manifest.json web/
-          [ -f style.css ] && cp style.css web/css/
-          for f in app.js storage.js media.js albums.js viewer.js converter.js pdf_studio.js photo_studio.js qr_toolkit.js private_vault.js gallery.js; do
-            [ -f "$f" ] && cp "$f" web/js/
+          [ -f index.html ] && cp index.html web/ || true
+          [ -f manifest.json ] && cp manifest.json web/ || true
+          [ -f service-worker.js ] && cp service-worker.js web/ || true
+          [ -f style.css ] && cp style.css web/css/ || true
+          for f in app.js storage.js media.js albums.js viewer.js converter.js pdf_studio.js photo_studio.js private_vault.js qr_toolkit.js gallery.js; do
+            [ -f "$f" ] && cp "$f" web/js/ || true
           done
-          for lib in pdf-lib.min.js pdf.min.js pdf.worker.min.js qrious.min.js jsQR.min.js; do
-            [ -f "$lib" ] && cp "$lib" web/js/libs/
+          for lib in pdf-lib.min.js pdf.min.js pdf.worker.min.js; do
+            [ -f "$lib" ] && cp "$lib" web/js/libs/ || true
           done
 
       - name: Install Capacitor & Sync Android Project
