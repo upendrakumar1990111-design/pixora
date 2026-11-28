@@ -1,1062 +1,1278 @@
 /**
- * PIXORA – Photo Editing Studio & EXIF Metadata Inspector (web/js/photo_studio.js)
- * Phase 7: Resize, Compress, Aspect-Ratio Crop, Rotate, Flip, Watermark, Filters & EXIF Stripper
+ * PIXORA v5.2 – Mobile-First Liquid Glass Photo Editor (web/js/photo_studio.js)
+ * - Compact mobile header with all top actions unified inside a 3-dot (⋮) menu
+ * - Large, sharp high-DPI canvas preview fitting available mobile screen space
+ * - Zero-scroll bottom control dock (Crop/Rotate, Filters/Adjust, Resize/Compress, EXIF)
+ * - Save & Exit directly into "Pictures/PIXORA Edited" without overwriting originals
  */
 
 const PixoraPhotoStudio = (() => {
-    // Active Image State
-    let sourceImg = null;
-    let sourceMeta = {
-        name: 'Pixora_Edited.jpg',
-        origWidth: 0,
-        origHeight: 0,
-        sizeBytes: 0,
-        mimeType: 'image/jpeg',
-        exifData: {}
-    };
+    let sourceImage = new Image();
+    let currentMediaItem = null;
+    let isImageLoaded = false;
+    let isDirty = false;
+    let activeToolTab = 'transform'; // 'transform' | 'adjust' | 'resize' | 'exif'
+    let activeAdjustParam = 'brightness'; // 'brightness' | 'contrast' | 'saturation' | 'warmth'
 
-    // Real-time Edit State
-    let editState = {
-        rotation: 0,        // 0, 90, 180, 270
-        flipH: 1,           // 1 or -1
-        flipV: 1,           // 1 or -1
-        cropRatio: 'free',  // 'free', '1:1', '4:3', '16:9', '9:16'
+    const editState = {
+        rotation: 0,
+        flipH: 1,
+        flipV: 1,
+        aspectRatio: 'free', // 'free' | '1:1' | '4:3' | '16:9' | '9:16'
+        zoomCrop: 100,       // 100% to 200%
+        filterPreset: 'normal',
+        brightness: 100,
+        contrast: 100,
+        saturation: 100,
+        warmth: 0,
         targetWidth: 0,
         targetHeight: 0,
         lockAspect: true,
-        brightness: 100,    // 50 to 150 (%)
-        contrast: 100,      // 50 to 150 (%)
-        saturation: 100,    // 0 to 200 (%)
-        presetFilter: 'none', // 'none', 'grayscale', 'sepia', 'vivid', 'warm', 'cool'
-        watermarkText: '',
-        watermarkPos: 'bottom-right',
-        watermarkSize: 28,
-        watermarkColor: '#ffffff',
-        watermarkOpacity: 80,
-        exportFormat: 'image/jpeg',
-        exportQuality: 0.85
+        outputFormat: 'image/jpeg',
+        quality: 0.92
     };
 
-    let activeSubTab = 'transform';
-    let lastOutputBlob = null;
+    const FILTER_PRESETS = [
+        { id: 'normal',  label: 'Original', brightness: 100, contrast: 100, saturation: 100, warmth: 0 },
+        { id: 'vivid',   label: 'Vivid',    brightness: 104, contrast: 118, saturation: 135, warmth: 6 },
+        { id: 'cyber',   label: 'Cyber',    brightness: 102, contrast: 124, saturation: 140, warmth: -18 },
+        { id: 'warm',    label: 'Golden',   brightness: 105, contrast: 108, saturation: 118, warmth: 28 },
+        { id: 'cool',    label: 'Arctic',   brightness: 103, contrast: 110, saturation: 92,  warmth: -26 },
+        { id: 'bw',      label: 'B&W',      brightness: 105, contrast: 128, saturation: 0,   warmth: 0 },
+        { id: 'vintage', label: 'Vintage',  brightness: 98,  contrast: 92,  saturation: 75,  warmth: 34 },
+        { id: 'noir',    label: 'Noir',     brightness: 92,  contrast: 145, saturation: 0,   warmth: 8 }
+    ];
 
-    /* ======================================================================
-       1. INJECT SCOPED CSS & FULL-SCREEN PHOTO STUDIO MODAL
-       ====================================================================== */
-    function injectPhotoStudioUI() {
+    function injectStudioUI() {
         if (document.getElementById('pixora-photo-studio-modal')) return;
 
         const styleEl = document.createElement('style');
         styleEl.id = 'pixora-photo-studio-styles';
         styleEl.textContent = `
-            .photo-studio-modal {
+            .ps-modal {
                 position: fixed;
                 inset: 0;
-                background: var(--bg-main, #0B1020);
-                color: var(--text-main, #FFFFFF);
-                z-index: 225;
+                height: 100dvh;
+                width: 100vw;
+                background: var(--bg-main, #070A12);
+                color: var(--text-main, #F8FAFC);
+                z-index: 245;
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
-                animation: psFadeIn 0.2s ease;
+                user-select: none;
+                animation: psFadeIn 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
             }
             @keyframes psFadeIn {
-                from { opacity: 0; transform: translateY(10px); }
-                to   { opacity: 1; transform: translateY(0); }
+                from { opacity: 0; transform: scale3d(0.97, 0.97, 1); }
+                to   { opacity: 1; transform: scale3d(1, 1, 1); }
             }
+
+            /* Compact Mobile Header (Minimal top spacing) */
             .ps-header {
+                position: relative;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 10px 16px;
-                background: var(--bg-surface, #151C2E);
-                border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
-                gap: 10px;
+                height: 46px;
+                margin: max(4px, env(safe-area-inset-top)) 6px 2px 6px;
+                padding: 0 10px;
+                border-radius: 16px;
+                flex-shrink: 0;
+                z-index: 40;
             }
             .ps-header-left {
                 display: flex;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
+                min-width: 0;
             }
-            .ps-header-left h3 {
-                font-size: 1.02rem;
-                font-weight: 800;
-            }
-            .ps-header-actions {
+            .ps-title-wrap {
                 display: flex;
                 align-items: center;
-                gap: 8px;
+                gap: 7px;
+                min-width: 0;
             }
-            .ps-workspace {
-                flex: 1;
+            .ps-title-wrap h3 {
+                font-size: 0.94rem;
+                font-weight: 800;
+                white-space: nowrap;
+            }
+            .ps-res-pill {
+                font-size: 0.62rem;
+                font-weight: 800;
+                padding: 2px 7px;
+                border-radius: 999px;
+                background: var(--secondary-soft, rgba(34,211,238,0.16));
+                color: var(--secondary, #22D3EE);
+                border: 1px solid rgba(34,211,238,0.3);
+                white-space: nowrap;
+            }
+            .ps-header-right {
                 display: flex;
-                flex-direction: column;
-                overflow-y: auto;
-                max-width: 960px;
-                width: 100%;
-                margin: 0 auto;
-                padding: 12px 14px 24px 14px;
-                gap: 12px;
+                align-items: center;
+                gap: 6px;
             }
-            /* Live Canvas Stage */
-            .ps-canvas-stage {
-                background: #070A14;
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
-                border-radius: 18px;
-                min-height: 240px;
-                max-height: 42dvh;
+            .ps-icon-btn {
+                width: 34px;
+                height: 34px;
+                border-radius: 11px;
+                background: var(--bg-elevated, rgba(255,255,255,0.1));
+                border: 1px solid var(--border-subtle, rgba(255,255,255,0.14));
+                color: var(--text-main, #FFF);
                 display: flex;
                 align-items: center;
                 justify-content: center;
+                font-size: 1.05rem;
+                font-weight: 800;
+            }
+
+            /* 3-Dot Header Menu Popover */
+            .ps-menu-popover {
+                position: absolute;
+                top: calc(100% + 6px);
+                right: 4px;
+                width: 235px;
+                border-radius: 18px;
+                padding: 6px;
+                background: var(--glass-reflection), var(--bg-modal, rgba(15, 21, 38, 0.96));
+                backdrop-filter: blur(22px) saturate(190%);
+                -webkit-backdrop-filter: blur(22px) saturate(190%);
+                border: 1px solid var(--border-subtle);
+                border-top: 1px solid var(--border-shine);
+                box-shadow: var(--shadow-float);
+                z-index: 90;
+                transform-origin: top right;
+                animation: oppoMenuPop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+
+            /* Maximized Sharp Photo Preview Stage */
+            .ps-stage {
+                flex: 1;
+                min-height: 0;
                 position: relative;
+                margin: 2px 6px;
+                border-radius: 18px;
+                background: rgba(4, 6, 12, 0.55);
+                border: 1px solid var(--border-subtle);
+                display: flex;
+                align-items: center;
+                justify-content: center;
                 overflow: hidden;
-                padding: 10px;
+                padding: 6px;
+            }
+            [data-theme="light"] .ps-stage {
+                background: rgba(226, 232, 240, 0.65);
+            }
+            .ps-canvas-wrap {
+                position: relative;
+                width: 100%;
+                height: 100%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
             }
             #ps-preview-canvas {
                 max-width: 100%;
-                max-height: 38dvh;
+                max-height: 100%;
+                width: auto;
+                height: auto;
                 object-fit: contain;
-                border-radius: 8px;
-                box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+                border-radius: 10px;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+                image-rendering: auto;
+                transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
             }
-            .ps-live-stats-pill {
+            .ps-crop-grid-overlay {
                 position: absolute;
-                bottom: 10px;
+                pointer-events: none;
+                border: 1.5px solid rgba(34, 211, 238, 0.85);
+                border-radius: 8px;
+                box-shadow: 0 0 0 1px rgba(0,0,0,0.4), inset 0 0 0 1px rgba(255,255,255,0.25);
+                background-image:
+                    linear-gradient(to right, rgba(255,255,255,0.22) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(255,255,255,0.22) 1px, transparent 1px);
+                background-size: 33.33% 33.33%;
+                opacity: 0;
+                transition: opacity 0.2s ease;
+            }
+            .ps-crop-grid-overlay.active {
+                opacity: 1;
+            }
+            .ps-stage-badge {
+                position: absolute;
+                bottom: 8px;
                 left: 50%;
                 transform: translateX(-50%);
-                background: rgba(15, 23, 42, 0.88);
-                border: 1px solid rgba(255,255,255,0.14);
-                color: #FFFFFF;
-                padding: 4px 12px;
+                background: rgba(8, 11, 20, 0.72);
+                backdrop-filter: blur(10px);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                color: #F8FAFC;
+                font-size: 0.66rem;
+                font-weight: 700;
+                padding: 3px 10px;
                 border-radius: 999px;
+                pointer-events: none;
+                white-space: nowrap;
+            }
+
+            /* Compact Zero-Scroll Bottom Controls Dock */
+            .ps-bottom-dock {
+                flex-shrink: 0;
+                margin: 2px 6px max(6px, env(safe-area-inset-bottom)) 6px;
+                padding: 9px 10px;
+                border-radius: 20px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                z-index: 30;
+            }
+            .ps-tool-panel {
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+            }
+            .ps-horiz-strip {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                overflow-x: auto;
+                padding: 1px 0;
+            }
+            .ps-chip-btn {
+                padding: 6px 11px;
+                border-radius: 11px;
                 font-size: 0.72rem;
                 font-weight: 700;
+                background: var(--bg-elevated);
+                color: var(--text-main);
+                border: 1px solid var(--border-subtle);
                 white-space: nowrap;
-                backdrop-filter: blur(6px);
-            }
-            /* Sub-navigation tabs */
-            .ps-subtabs {
-                display: flex;
-                gap: 8px;
-                overflow-x: auto;
-                padding-bottom: 4px;
                 flex-shrink: 0;
             }
-            .ps-tab-btn {
-                padding: 8px 14px;
-                border-radius: 999px;
-                font-size: 0.78rem;
+            .ps-chip-btn.active {
+                background: linear-gradient(135deg, var(--primary), var(--secondary));
+                color: #FFFFFF;
+                border-color: rgba(255, 255, 255, 0.38);
+                box-shadow: 0 4px 12px var(--primary-glow);
+            }
+            .ps-slider-row {
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                padding: 2px 4px;
+            }
+            .ps-slider-row span {
+                font-size: 0.71rem;
                 font-weight: 700;
-                background: var(--bg-surface, #151C2E);
-                color: var(--text-muted, #A6B0C3);
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+                color: var(--text-muted);
+                min-width: 72px;
+            }
+            .ps-slider-row strong {
+                font-size: 0.72rem;
+                font-weight: 800;
+                color: var(--secondary);
+                min-width: 38px;
+                text-align: right;
+            }
+            .ps-range {
+                flex: 1;
+                accent-color: var(--primary);
+                height: 5px;
+            }
+            .ps-resize-inputs {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .ps-num-input {
+                width: 78px;
+                background: var(--bg-elevated);
+                color: var(--text-main);
+                border: 1px solid var(--border-subtle);
+                border-radius: 9px;
+                padding: 5px 8px;
+                font-size: 0.75rem;
+                font-weight: 700;
+                text-align: center;
+                outline: none;
+            }
+            .ps-exif-inline-grid {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+                gap: 5px;
+                font-size: 0.71rem;
+            }
+            .ps-exif-pill {
+                background: var(--bg-elevated);
+                border: 1px solid var(--border-subtle);
+                border-radius: 10px;
+                padding: 5px 8px;
+                display: flex;
+                justify-content: space-between;
+                gap: 6px;
+            }
+            .ps-exif-pill span {
+                color: var(--text-muted);
+            }
+
+            /* Bottom Mode Tabs + Primary Save Button Row */
+            .ps-mode-bar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 5px;
+                padding-top: 4px;
+                border-top: 1px solid var(--border-subtle);
+            }
+            .ps-mode-tabs {
+                display: flex;
+                gap: 4px;
+                flex: 1;
+                overflow-x: auto;
+            }
+            .ps-tab-btn {
+                flex: 1;
+                padding: 7px 8px;
+                border-radius: 11px;
+                font-size: 0.71rem;
+                font-weight: 800;
+                color: var(--text-muted);
+                background: transparent;
+                text-align: center;
                 white-space: nowrap;
             }
             .ps-tab-btn.active {
-                background: var(--primary, #7C5CFF);
-                color: #FFFFFF;
-                border-color: var(--primary, #7C5CFF);
+                background: var(--primary-soft);
+                color: var(--primary);
+                border: 1px solid rgba(139, 92, 246, 0.4);
             }
-            .ps-panel {
-                display: none;
-                background: var(--bg-surface, #151C2E);
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
-                border-radius: 18px;
-                padding: 16px;
-                flex-direction: column;
-                gap: 14px;
-            }
-            .ps-panel.active {
-                display: flex;
-            }
-            .ps-row {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 8px;
-            }
-            .ps-grid-2 {
-                display: grid;
-                grid-template-columns: repeat(2, 1fr);
-                gap: 10px;
-            }
-            @media (min-width: 600px) {
-                .ps-grid-2 {
-                    grid-template-columns: repeat(4, 1fr);
-                }
-            }
-            .ps-field {
-                display: flex;
-                flex-direction: column;
-                gap: 4px;
-            }
-            .ps-field label {
+            .ps-save-pill-btn {
+                padding: 7px 13px;
+                border-radius: 11px;
                 font-size: 0.73rem;
-                font-weight: 600;
-                color: var(--text-muted, #A6B0C3);
-                display: flex;
-                justify-content: space-between;
-            }
-            .ps-input, .ps-select {
-                background: var(--bg-elevated, #1E2740);
-                color: var(--text-main, #FFFFFF);
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.1));
-                border-radius: 10px;
-                padding: 9px 11px;
-                font-size: 0.82rem;
-                font-family: inherit;
-                outline: none;
-            }
-            .ps-chip-btn {
-                padding: 7px 12px;
-                border-radius: 10px;
-                background: var(--bg-elevated, #1E2740);
-                color: var(--text-main, #FFFFFF);
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.1));
-                font-size: 0.78rem;
-                font-weight: 600;
-            }
-            .ps-chip-btn.active {
-                background: var(--secondary-soft, rgba(32,214,199,0.18));
-                color: var(--secondary, #20D6C7);
-                border-color: var(--secondary, #20D6C7);
-            }
-            .ps-slider {
-                width: 100%;
-                accent-color: var(--primary, #7C5CFF);
-                cursor: pointer;
-            }
-            .ps-exif-table {
-                display: flex;
-                flex-direction: column;
-                gap: 8px;
-                background: var(--bg-elevated, #1E2740);
-                border-radius: 14px;
-                padding: 12px 14px;
-            }
-            .ps-exif-row {
-                display: flex;
-                justify-content: space-between;
-                font-size: 0.8rem;
-                border-bottom: 1px solid rgba(255,255,255,0.05);
-                padding-bottom: 6px;
-                gap: 12px;
-            }
-            .ps-exif-row:last-child {
-                border-bottom: none;
-                padding-bottom: 0;
-            }
-            .ps-exif-row span {
-                color: var(--text-muted, #A6B0C3);
-            }
-            .ps-exif-row strong {
-                text-align: right;
-                word-break: break-all;
+                font-weight: 800;
+                background: linear-gradient(135deg, var(--primary), #6D28D9);
+                color: #FFFFFF;
+                border: 1px solid rgba(255, 255, 255, 0.35);
+                box-shadow: 0 4px 12px var(--primary-glow);
+                white-space: nowrap;
+                flex-shrink: 0;
             }
         `;
         document.head.appendChild(styleEl);
 
-        const modalEl = document.createElement('div');
-        modalEl.id = 'pixora-photo-studio-modal';
-        modalEl.className = 'photo-studio-modal hidden';
-        modalEl.innerHTML = `
-            <input type="file" id="ps-input-file" class="hidden" accept="image/*">
+        const modal = document.createElement('div');
+        modal.id = 'pixora-photo-studio-modal';
+        modal.className = 'ps-modal hidden';
+        modal.innerHTML = `
+            <input type="file" id="ps-device-file-input" class="hidden" accept="image/*">
 
-            <!-- Header -->
-            <header class="ps-header">
+            <!-- ==================== COMPACT HEADER WITH SINGLE 3-DOT (⋮) MENU ==================== -->
+            <header class="ps-header glass-panel-4d">
                 <div class="ps-header-left">
-                    <button class="icon-btn" id="btn-close-photo-studio" title="Back">&larr;</button>
-                    <div>
-                        <h3>Photo Studio & EXIF</h3>
-                        <span style="font-size:0.7rem;color:var(--text-muted);" id="ps-file-label">Select a photo to begin</span>
-                    </div>
-                </div>
-                <div class="ps-header-actions">
-                    <button class="btn-secondary btn-sm" id="btn-ps-pick-gallery">Gallery</button>
-                    <button class="btn-secondary btn-sm" id="btn-ps-pick-device">Device</button>
-                    <button class="btn-primary btn-sm" id="btn-ps-save-now">Save Image</button>
-                </div>
-            </header>
-
-            <!-- Main Scrollable Studio Body -->
-            <div class="ps-workspace">
-
-                <!-- Live Preview Canvas Stage -->
-                <div class="ps-canvas-stage">
-                    <canvas id="ps-preview-canvas"></canvas>
-                    <div class="ps-live-stats-pill" id="ps-live-stats-pill">No image loaded</div>
-                </div>
-
-                <!-- 5 Studio Sub-Tabs -->
-                <nav class="ps-subtabs" id="ps-subtabs-nav">
-                    <button class="ps-tab-btn active" data-pstab="transform">1. Crop, Rotate & Resize</button>
-                    <button class="ps-tab-btn" data-pstab="filters">2. Filters & Adjust</button>
-                    <button class="ps-tab-btn" data-pstab="watermark">3. Watermark</button>
-                    <button class="ps-tab-btn" data-pstab="compress">4. Compress & Export</button>
-                    <button class="ps-tab-btn" data-pstab="exif">5. EXIF & Metadata</button>
-                </nav>
-
-                <!-- ==================== PANEL 1: CROP, ROTATE & RESIZE ==================== -->
-                <div class="ps-panel active" id="ps-panel-transform">
-                    <div>
-                        <label style="font-size:0.75rem;color:var(--text-muted);font-weight:700;display:block;margin-bottom:6px;">Rotate & Flip</label>
-                        <div class="ps-row">
-                            <button class="ps-chip-btn" id="btn-ps-rot-left">&#8634; Rotate -90°</button>
-                            <button class="ps-chip-btn" id="btn-ps-rot-right">&#8635; Rotate +90°</button>
-                            <button class="ps-chip-btn" id="btn-ps-flip-h">&#8644; Flip Horizontal</button>
-                            <button class="ps-chip-btn" id="btn-ps-flip-v">&#8645; Flip Vertical</button>
-                            <button class="ps-chip-btn" id="btn-ps-reset-all">Reset All</button>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label style="font-size:0.75rem;color:var(--text-muted);font-weight:700;display:block;margin-bottom:6px;">Aspect-Ratio Crop</label>
-                        <div class="ps-row" id="ps-crop-chips">
-                            <button class="ps-chip-btn active" data-crop="free">Original (Full)</button>
-                            <button class="ps-chip-btn" data-crop="1:1">1:1 Square</button>
-                            <button class="ps-chip-btn" data-crop="4:3">4:3 Standard</button>
-                            <button class="ps-chip-btn" data-crop="16:9">16:9 Wide</button>
-                            <button class="ps-chip-btn" data-crop="9:16">9:16 Story</button>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label style="font-size:0.75rem;color:var(--text-muted);font-weight:700;display:block;margin-bottom:6px;">Resize Dimensions (Pixels & Quick Scale)</label>
-                        <div class="ps-grid-2">
-                            <div class="ps-field">
-                                <label>Width (px)</label>
-                                <input type="number" id="ps-input-width" class="ps-input" min="16" max="8000">
-                            </div>
-                            <div class="ps-field">
-                                <label>Height (px)</label>
-                                <input type="number" id="ps-input-height" class="ps-input" min="16" max="8000">
-                            </div>
-                            <div class="ps-field" style="grid-column: span 2;">
-                                <label>Quick Percentage Scale</label>
-                                <div class="ps-row">
-                                    <button class="ps-chip-btn" data-scale="1">100%</button>
-                                    <button class="ps-chip-btn" data-scale="0.75">75%</button>
-                                    <button class="ps-chip-btn" data-scale="0.5">50%</button>
-                                    <button class="ps-chip-btn" data-scale="0.25">25%</button>
-                                </div>
-                            </div>
-                        </div>
+                    <button class="ps-icon-btn bouncy-press" id="btn-ps-back" title="Exit Editor" aria-label="Back">&larr;</button>
+                    <div class="ps-title-wrap">
+                        <h3 id="ps-file-title">Photo Editor</h3>
+                        <span class="ps-res-pill" id="ps-live-res-pill">0 × 0</span>
                     </div>
                 </div>
 
-                <!-- ==================== PANEL 2: FILTERS & COLOR ADJUSTMENTS ==================== -->
-                <div class="ps-panel" id="ps-panel-filters">
-                    <div>
-                        <label style="font-size:0.75rem;color:var(--text-muted);font-weight:700;display:block;margin-bottom:6px;">1-Tap Color Presets</label>
-                        <div class="ps-row" id="ps-filter-presets">
-                            <button class="ps-chip-btn active" data-preset="none">Original</button>
-                            <button class="ps-chip-btn" data-preset="vivid">Vivid Boost</button>
-                            <button class="ps-chip-btn" data-preset="grayscale">B&W Mono</button>
-                            <button class="ps-chip-btn" data-preset="sepia">Vintage Sepia</button>
-                            <button class="ps-chip-btn" data-preset="warm">Warm Golden</button>
-                            <button class="ps-chip-btn" data-preset="cool">Cool Cinema</button>
-                        </div>
-                    </div>
-
-                    <div class="ps-field">
-                        <label><span>Brightness</span><strong id="lbl-ps-brightness">100%</strong></label>
-                        <input type="range" id="ps-slider-brightness" class="ps-slider" min="40" max="160" value="100">
-                    </div>
-
-                    <div class="ps-field">
-                        <label><span>Contrast</span><strong id="lbl-ps-contrast">100%</strong></label>
-                        <input type="range" id="ps-slider-contrast" class="ps-slider" min="40" max="160" value="100">
-                    </div>
-
-                    <div class="ps-field">
-                        <label><span>Saturation</span><strong id="lbl-ps-saturation">100%</strong></label>
-                        <input type="range" id="ps-slider-saturation" class="ps-slider" min="0" max="200" value="100">
-                    </div>
-                </div>
-
-                <!-- ==================== PANEL 3: WATERMARK ==================== -->
-                <div class="ps-panel" id="ps-panel-watermark">
-                    <div class="ps-grid-2">
-                        <div class="ps-field" style="grid-column: span 2;">
-                            <label>Watermark Text (Leave empty for none)</label>
-                            <input type="text" id="ps-wm-text" class="ps-input" placeholder="e.g. © Shot on PIXORA / Confidential">
-                        </div>
-                        <div class="ps-field">
-                            <label>Position</label>
-                            <select id="ps-wm-pos" class="ps-select">
-                                <option value="bottom-right">Bottom Right</option>
-                                <option value="bottom-left">Bottom Left</option>
-                                <option value="center">Center Stamp</option>
-                                <option value="top-right">Top Right</option>
-                            </select>
-                        </div>
-                        <div class="ps-field">
-                            <label>Text Color</label>
-                            <input type="color" id="ps-wm-color" class="ps-input" value="#ffffff" style="height:38px;padding:4px;">
-                        </div>
-                    </div>
-
-                    <div class="ps-field">
-                        <label><span>Font Size</span><strong id="lbl-ps-wm-size">28 px</strong></label>
-                        <input type="range" id="ps-wm-size" class="ps-slider" min="14" max="96" value="28">
-                    </div>
-
-                    <div class="ps-field">
-                        <label><span>Watermark Opacity</span><strong id="lbl-ps-wm-opacity">80%</strong></label>
-                        <input type="range" id="ps-wm-opacity" class="ps-slider" min="15" max="100" value="80">
-                    </div>
-                </div>
-
-                <!-- ==================== PANEL 4: COMPRESS & EXPORT ==================== -->
-                <div class="ps-panel" id="ps-panel-compress">
-                    <div class="ps-grid-2">
-                        <div class="ps-field" style="grid-column: span 2;">
-                            <label>Export Image Format</label>
-                            <select id="ps-export-format" class="ps-select">
-                                <option value="image/jpeg">JPG (Best for Photos & Compression)</option>
-                                <option value="image/webp">WEBP (Modern High-Efficiency)</option>
-                                <option value="image/png">PNG (Lossless Quality)</option>
-                            </select>
-                        </div>
-                        <div class="ps-field" style="grid-column: span 2;">
-                            <label><span>Compression Quality</span><strong id="lbl-ps-quality">85%</strong></label>
-                            <input type="range" id="ps-slider-quality" class="ps-slider" min="10" max="100" value="85">
-                        </div>
-                    </div>
-
-                    <div class="ps-exif-table">
-                        <div class="ps-exif-row">
-                            <span>Original File Size</span>
-                            <strong id="ps-comp-orig-size">-</strong>
-                        </div>
-                        <div class="ps-exif-row">
-                            <span>Estimated Output Size</span>
-                            <strong id="ps-comp-new-size" style="color:var(--secondary);">-</strong>
-                        </div>
-                        <div class="ps-exif-row">
-                            <span>Output Dimensions</span>
-                            <strong id="ps-comp-dims">-</strong>
-                        </div>
-                    </div>
-
-                    <button class="btn-primary" id="btn-ps-download-compressed" style="justify-content:center;">
-                        Download Compressed / Edited Image
+                <div class="ps-header-right">
+                    <button class="ps-icon-btn bouncy-press" id="btn-ps-more-menu" title="Editor Actions" aria-label="Menu" aria-expanded="false">
+                        <span style="font-size:1.25rem;line-height:1;">&#8942;</span>
                     </button>
                 </div>
 
-                <!-- ==================== PANEL 5: EXIF & METADATA INSPECTOR ==================== -->
-                <div class="ps-panel" id="ps-panel-exif">
-                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                        <div>
-                            <h4 style="font-size:0.95rem;">Image Specifications & EXIF Metadata</h4>
-                            <p style="font-size:0.75rem;color:var(--text-muted);">Inspect dimensions, megapixels, camera EXIF tags, or strip metadata for privacy.</p>
-                        </div>
-                        <button class="btn-primary btn-sm" id="btn-ps-strip-exif">Strip Metadata & Save Clean Copy</button>
-                    </div>
+                <!-- All Header Actions Inside the 3-Dot (⋮) Liquid Glass Menu -->
+                <div id="ps-header-menu" class="ps-menu-popover hidden" role="menu">
+                    <button class="oppo-menu-item bouncy-press" data-ps-menu="save-exit">
+                        <span class="oppo-ico">💾</span>
+                        <span>Save to PIXORA Edited</span>
+                    </button>
+                    <button class="oppo-menu-item bouncy-press" data-ps-menu="pick-gallery">
+                        <span class="oppo-ico">🖼️</span>
+                        <span>Pick from Pixora Gallery</span>
+                    </button>
+                    <button class="oppo-menu-item bouncy-press" data-ps-menu="pick-device">
+                        <span class="oppo-ico">📂</span>
+                        <span>Open from Device</span>
+                    </button>
+                    <div class="oppo-menu-divider"></div>
+                    <button class="oppo-menu-item bouncy-press" data-ps-menu="strip-exif">
+                        <span class="oppo-ico">🛡️</span>
+                        <span>Strip EXIF & Save</span>
+                    </button>
+                    <button class="oppo-menu-item bouncy-press" data-ps-menu="reset-edits">
+                        <span class="oppo-ico">↩️</span>
+                        <span>Reset All Edits</span>
+                    </button>
+                    <button class="oppo-menu-item danger bouncy-press" data-ps-menu="discard-exit">
+                        <span class="oppo-ico">🚪</span>
+                        <span>Exit Without Saving</span>
+                    </button>
+                </div>
+            </header>
 
-                    <div class="ps-exif-table" id="ps-exif-details-box">
-                        <!-- Dynamically populated -->
+            <!-- ==================== LARGE SHARP PHOTO PREVIEW STAGE ==================== -->
+            <div class="ps-stage" id="ps-stage">
+                <div class="ps-canvas-wrap" id="ps-canvas-wrap">
+                    <canvas id="ps-preview-canvas"></canvas>
+                    <div id="ps-crop-overlay" class="ps-crop-grid-overlay"></div>
+                </div>
+                <div class="ps-stage-badge" id="ps-stage-status">Original • Tap tools below to edit</div>
+            </div>
+
+            <!-- ==================== COMPACT BOTTOM MOBILE CONTROL DOCK ==================== -->
+            <footer class="ps-bottom-dock glass-panel-4d">
+
+                <!-- TAB 1: CROP & ROTATE -->
+                <div id="ps-panel-transform" class="ps-tool-panel">
+                    <div class="ps-horiz-strip">
+                        <button class="ps-chip-btn bouncy-press" id="btn-ps-rot-left">↺ -90°</button>
+                        <button class="ps-chip-btn bouncy-press" id="btn-ps-rot-right">↻ +90°</button>
+                        <button class="ps-chip-btn bouncy-press" id="btn-ps-flip-h">↔ Flip H</button>
+                        <button class="ps-chip-btn bouncy-press" id="btn-ps-flip-v">↕ Flip V</button>
+                        <button class="ps-chip-btn bouncy-press active" data-aspect="free">Free</button>
+                        <button class="ps-chip-btn bouncy-press" data-aspect="1:1">1:1</button>
+                        <button class="ps-chip-btn bouncy-press" data-aspect="4:3">4:3</button>
+                        <button class="ps-chip-btn bouncy-press" data-aspect="16:9">16:9</button>
+                        <button class="ps-chip-btn bouncy-press" data-aspect="9:16">9:16</button>
+                    </div>
+                    <div class="ps-slider-row">
+                        <span>Zoom Crop</span>
+                        <input type="range" id="ps-zoom-crop-slider" class="ps-range" min="100" max="200" value="100">
+                        <strong id="ps-zoom-crop-val">100%</strong>
                     </div>
                 </div>
 
+                <!-- TAB 2: FILTERS & ADJUST -->
+                <div id="ps-panel-adjust" class="ps-tool-panel hidden">
+                    <div class="ps-horiz-strip" id="ps-filter-preset-strip"></div>
+                    <div class="ps-horiz-strip" id="ps-adjust-param-strip">
+                        <button class="ps-chip-btn bouncy-press active" data-adj="brightness">☀️ Brightness</button>
+                        <button class="ps-chip-btn bouncy-press" data-adj="contrast">◐ Contrast</button>
+                        <button class="ps-chip-btn bouncy-press" data-adj="saturation">🎨 Saturation</button>
+                        <button class="ps-chip-btn bouncy-press" data-adj="warmth">🔥 Warmth</button>
+                    </div>
+                    <div class="ps-slider-row">
+                        <span id="ps-active-adj-label">Brightness</span>
+                        <input type="range" id="ps-active-adj-slider" class="ps-range" min="30" max="170" value="100">
+                        <strong id="ps-active-adj-val">100%</strong>
+                    </div>
+                </div>
+
+                <!-- TAB 3: RESIZE & COMPRESS -->
+                <div id="ps-panel-resize" class="ps-tool-panel hidden">
+                    <div class="ps-horiz-strip">
+                        <div class="ps-resize-inputs">
+                            <input type="number" id="ps-input-width" class="ps-num-input" placeholder="W" min="32" max="8000">
+                            <span style="font-size:0.75rem;color:var(--text-muted);">&times;</span>
+                            <input type="number" id="ps-input-height" class="ps-num-input" placeholder="H" min="32" max="8000">
+                        </div>
+                        <button class="ps-chip-btn bouncy-press" data-scale-preset="1">100%</button>
+                        <button class="ps-chip-btn bouncy-press" data-scale-preset="0.75">75%</button>
+                        <button class="ps-chip-btn bouncy-press" data-scale-preset="0.5">50%</button>
+                        <button class="ps-chip-btn bouncy-press active" data-fmt="image/jpeg">JPG</button>
+                        <button class="ps-chip-btn bouncy-press" data-fmt="image/png">PNG</button>
+                        <button class="ps-chip-btn bouncy-press" data-fmt="image/webp">WEBP</button>
+                    </div>
+                    <div class="ps-slider-row">
+                        <span>Quality</span>
+                        <input type="range" id="ps-quality-slider" class="ps-range" min="15" max="100" value="92">
+                        <strong id="ps-quality-val">92%</strong>
+                    </div>
+                </div>
+
+                <!-- TAB 4: EXIF & METADATA -->
+                <div id="ps-panel-exif" class="ps-tool-panel hidden">
+                    <div class="ps-exif-inline-grid">
+                        <div class="ps-exif-pill"><span>Folder</span><strong id="ps-exif-folder">Gallery</strong></div>
+                        <div class="ps-exif-pill"><span>Megapixels</span><strong id="ps-exif-mp">-</strong></div>
+                        <div class="ps-exif-pill"><span>Format</span><strong id="ps-exif-mime">JPEG</strong></div>
+                        <div class="ps-exif-pill"><span>Output</span><strong>PIXORA Edited</strong></div>
+                    </div>
+                </div>
+
+                <!-- Bottom Mode Switcher & Save Button -->
+                <div class="ps-mode-bar">
+                    <div class="ps-mode-tabs">
+                        <button class="ps-tab-btn bouncy-press active" data-pstab="transform">Crop</button>
+                        <button class="ps-tab-btn bouncy-press" data-pstab="adjust">Filters</button>
+                        <button class="ps-tab-btn bouncy-press" data-pstab="resize">Resize</button>
+                        <button class="ps-tab-btn bouncy-press" data-pstab="exif">EXIF</button>
+                    </div>
+                    <button class="ps-save-pill-btn bouncy-press" id="btn-ps-save-quick">Save & Exit</button>
+                </div>
+
+            </footer>
+
+            <!-- Save & Exit Confirmation Modal when tapping Back with unsaved edits -->
+            <div id="ps-exit-confirm-modal" class="modal-overlay hidden">
+                <div class="modal-dialog glass-panel-4d">
+                    <h3>Save Edited Photo?</h3>
+                    <p>Save your edited photo as a new file in the <strong>PIXORA Edited</strong> folder before exiting?</p>
+                    <div class="delete-choice-stack">
+                        <button class="btn-primary bouncy-press" id="btn-ps-confirm-save-exit" style="width:100%;justify-content:center;">
+                            💾 Save to PIXORA Edited & Exit
+                        </button>
+                        <button class="btn-danger bouncy-press" id="btn-ps-confirm-discard" style="width:100%;justify-content:center;">
+                            Discard Changes & Exit
+                        </button>
+                        <button class="btn-secondary bouncy-press" id="btn-ps-cancel-exit" style="width:100%;justify-content:center;">
+                            Keep Editing
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <!-- In-App Pixora Gallery Picker Drawer -->
-            <div id="ps-gallery-drawer" class="gallery-drawer-overlay hidden">
-                <div class="gallery-drawer-box">
-                    <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div id="ps-gallery-drawer" class="modal-overlay hidden">
+                <div class="modal-dialog modal-large glass-panel-4d">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
                         <div>
-                            <h4>Select Photo from Pixora Gallery</h4>
-                            <span style="font-size:0.75rem;color:var(--text-muted);">Tap any photo to load it into Photo Studio</span>
+                            <h3>Pick Photo from Gallery</h3>
+                            <p style="margin:0;">Tap any photo to load it into Photo Editor</p>
                         </div>
-                        <button class="btn-secondary btn-sm" id="btn-close-ps-drawer">Close</button>
+                        <button class="btn-secondary btn-sm bouncy-press" id="btn-close-ps-drawer">Close</button>
                     </div>
-                    <div id="ps-gallery-drawer-grid" class="gallery-drawer-grid"></div>
+                    <div id="ps-gallery-drawer-grid" class="photo-grid" style="max-height:58dvh;overflow-y:auto;"></div>
                 </div>
             </div>
         `;
-        document.body.appendChild(modalEl);
 
-        bindPhotoStudioEvents();
+        document.body.appendChild(modal);
+        renderFilterPresetChips();
+        bindStudioEvents();
     }
 
-    /* ======================================================================
-       2. OPEN STUDIO & LOAD IMAGE (From Gallery or Device)
-       ====================================================================== */
-    async function open(initialTab = 'transform', preselectedMediaItem = null) {
-        injectPhotoStudioUI();
+    function renderFilterPresetChips() {
+        const strip = document.getElementById('ps-filter-preset-strip');
+        if (!strip) return;
+        strip.innerHTML = FILTER_PRESETS.map(p => `
+            <button class="ps-chip-btn bouncy-press ${p.id === editState.filterPreset ? 'active' : ''}" data-preset="${p.id}">
+                ${p.label}
+            </button>
+        `).join('');
+
+        strip.querySelectorAll('[data-preset]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pid = btn.getAttribute('data-preset');
+                const found = FILTER_PRESETS.find(f => f.id === pid);
+                if (!found) return;
+                editState.filterPreset = found.id;
+                editState.brightness = found.brightness;
+                editState.contrast = found.contrast;
+                editState.saturation = found.saturation;
+                editState.warmth = found.warmth;
+                isDirty = (found.id !== 'normal');
+
+                strip.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('active', b.getAttribute('data-preset') === pid));
+                syncActiveAdjustSliderUI();
+                renderPreviewCanvas();
+            });
+        });
+    }
+
+    function syncActiveAdjustSliderUI() {
+        const labelEl = document.getElementById('ps-active-adj-label');
+        const sliderEl = document.getElementById('ps-active-adj-slider');
+        const valEl = document.getElementById('ps-active-adj-val');
+        if (!sliderEl || !labelEl || !valEl) return;
+
+        const titles = {
+            brightness: 'Brightness',
+            contrast: 'Contrast',
+            saturation: 'Saturation',
+            warmth: 'Warmth'
+        };
+        labelEl.textContent = titles[activeAdjustParam] || 'Brightness';
+
+        if (activeAdjustParam === 'warmth') {
+            sliderEl.min = '-60';
+            sliderEl.max = '60';
+            sliderEl.value = String(editState.warmth);
+            valEl.textContent = `${editState.warmth > 0 ? '+' : ''}${editState.warmth}`;
+        } else {
+            sliderEl.min = '20';
+            sliderEl.max = '180';
+            const v = editState[activeAdjustParam];
+            sliderEl.value = String(v);
+            valEl.textContent = `${v}%`;
+        }
+    }
+
+    async function open(initialMode = 'transform', mediaItem = null) {
+        injectStudioUI();
         const modal = document.getElementById('pixora-photo-studio-modal');
         if (modal) modal.classList.remove('hidden');
-        switchSubTab(initialTab);
 
-        if (preselectedMediaItem) {
-            await loadFromUrl(preselectedMediaItem.fullUrl || preselectedMediaItem.thumbUrl, preselectedMediaItem.name, preselectedMediaItem.sizeBytes);
-        } else if (!sourceImg) {
-            // Auto-load the newest photo from Pixora Gallery so the canvas is never blank!
-            if (window.PixoraMediaBridge && window.PixoraMediaBridge.scanDeviceMedia) {
-                const list = await window.PixoraMediaBridge.scanDeviceMedia(false);
-                const firstImg = list.find(m => m.type === 'image');
-                if (firstImg) {
-                    await loadFromUrl(firstImg.fullUrl || firstImg.thumbUrl, firstImg.name, firstImg.sizeBytes);
-                }
+        closeHeaderMenu();
+        const modeMap = {
+            transform: 'transform',
+            crop: 'transform',
+            adjust: 'adjust',
+            filters: 'adjust',
+            compress: 'resize',
+            resize: 'resize',
+            exif: 'exif'
+        };
+        switchToolTab(modeMap[initialMode] || 'transform');
+
+        if (mediaItem) {
+            await loadMediaItemIntoEditor(mediaItem);
+        } else if (!isImageLoaded && window.PixoraMediaBridge) {
+            const all = await window.PixoraMediaBridge.scanDeviceMedia(false);
+            const firstPhoto = all.find(m => m.type === 'image');
+            if (firstPhoto) {
+                await loadMediaItemIntoEditor(firstPhoto);
             }
+        } else {
+            renderPreviewCanvas();
         }
     }
 
     function close() {
+        closeHeaderMenu();
+        document.getElementById('ps-exit-confirm-modal')?.classList.add('hidden');
+        document.getElementById('ps-gallery-drawer')?.classList.add('hidden');
         document.getElementById('pixora-photo-studio-modal')?.classList.add('hidden');
     }
 
-    function switchSubTab(tabId) {
-        activeSubTab = tabId;
-        document.querySelectorAll('#ps-subtabs-nav .ps-tab-btn').forEach(btn => {
-            btn.classList.toggle('active', btn.getAttribute('data-pstab') === tabId);
-        });
-        document.querySelectorAll('.ps-panel').forEach(panel => {
-            panel.classList.toggle('active', panel.id === `ps-panel-${tabId}`);
-        });
+    function isOpen() {
+        const modal = document.getElementById('pixora-photo-studio-modal');
+        return Boolean(modal && !modal.classList.contains('hidden'));
     }
 
-    async function loadFromUrl(url, fileName = 'Photo.jpg', sizeBytes = 0) {
-        try {
-            let rawBuffer = null;
-            try {
-                const res = await fetch(url);
-                const blob = await res.blob();
-                if (!sizeBytes) sizeBytes = blob.size;
-                sourceMeta.mimeType = blob.type || 'image/jpeg';
-                rawBuffer = await blob.arrayBuffer();
-            } catch {}
+    function isHeaderMenuOpen() {
+        const menu = document.getElementById('ps-header-menu');
+        return Boolean(menu && !menu.classList.contains('hidden'));
+    }
 
+    function closeHeaderMenu() {
+        document.getElementById('ps-header-menu')?.classList.add('hidden');
+        document.getElementById('btn-ps-more-menu')?.setAttribute('aria-expanded', 'false');
+    }
+
+    function handleBackOrExitRequest() {
+        if (isHeaderMenuOpen()) {
+            closeHeaderMenu();
+            return true;
+        }
+        const drawer = document.getElementById('ps-gallery-drawer');
+        if (drawer && !drawer.classList.contains('hidden')) {
+            drawer.classList.add('hidden');
+            return true;
+        }
+        const confirmModal = document.getElementById('ps-exit-confirm-modal');
+        if (confirmModal && !confirmModal.classList.contains('hidden')) {
+            confirmModal.classList.add('hidden');
+            return true;
+        }
+        if (isDirty && isImageLoaded) {
+            confirmModal?.classList.remove('hidden');
+            return true;
+        }
+        close();
+        return true;
+    }
+
+    function switchToolTab(tabId) {
+        activeToolTab = tabId;
+        ['transform', 'adjust', 'resize', 'exif'].forEach(id => {
+            document.getElementById(`ps-panel-${id}`)?.classList.toggle('hidden', id !== tabId);
+        });
+        document.querySelectorAll('.ps-tab-btn[data-pstab]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-pstab') === tabId);
+        });
+
+        const cropOverlay = document.getElementById('ps-crop-overlay');
+        if (cropOverlay) {
+            cropOverlay.classList.toggle('active', tabId === 'transform' && editState.aspectRatio !== 'free');
+        }
+        updateCropOverlayBounds();
+    }
+
+    async function loadMediaItemIntoEditor(item) {
+        if (!item) return;
+        currentMediaItem = item;
+        const url = item.fullUrl || item.uri || item.thumbUrl;
+
+        return new Promise((resolve) => {
             const img = new Image();
             img.crossOrigin = 'anonymous';
             img.onload = () => {
-                sourceImg = img;
-                sourceMeta.name = fileName;
-                sourceMeta.origWidth = img.naturalWidth || img.width || 1200;
-                sourceMeta.origHeight = img.naturalHeight || img.height || 900;
-                sourceMeta.sizeBytes = sizeBytes || Math.round(sourceMeta.origWidth * sourceMeta.origHeight * 0.45);
-                sourceMeta.exifData = rawBuffer ? parseJpegExif(rawBuffer) : {};
-
-                const labelEl = document.getElementById('ps-file-label');
-                if (labelEl) labelEl.textContent = `${fileName} (${sourceMeta.origWidth}×${sourceMeta.origHeight})`;
-
-                resetEditStateToOriginal();
-                renderCanvasPreview();
-                renderExifMetadataTable();
+                sourceImage = img;
+                isImageLoaded = true;
+                resetEditStateToSource();
+                const titleEl = document.getElementById('ps-file-title');
+                if (titleEl) titleEl.textContent = (item.name || 'Photo').slice(0, 22);
+                renderPreviewCanvas();
+                resolve(true);
+            };
+            img.onerror = () => {
+                window.showToast?.('Could not load image for editing');
+                resolve(false);
             };
             img.src = url;
-        } catch (err) {
-            notify('Could not load photo into studio');
-        }
-    }
-
-    function resetEditStateToOriginal() {
-        editState = {
-            rotation: 0,
-            flipH: 1,
-            flipV: 1,
-            cropRatio: 'free',
-            targetWidth: sourceMeta.origWidth,
-            targetHeight: sourceMeta.origHeight,
-            lockAspect: true,
-            brightness: 100,
-            contrast: 100,
-            saturation: 100,
-            presetFilter: 'none',
-            watermarkText: '',
-            watermarkPos: 'bottom-right',
-            watermarkSize: 28,
-            watermarkColor: '#ffffff',
-            watermarkOpacity: 80,
-            exportFormat: 'image/jpeg',
-            exportQuality: 0.85
-        };
-
-        // Sync inputs
-        const wInp = document.getElementById('ps-input-width');
-        const hInp = document.getElementById('ps-input-height');
-        if (wInp) wInp.value = editState.targetWidth;
-        if (hInp) hInp.value = editState.targetHeight;
-
-        document.getElementById('ps-slider-brightness').value = 100;
-        document.getElementById('ps-slider-contrast').value = 100;
-        document.getElementById('ps-slider-saturation').value = 100;
-        document.getElementById('lbl-ps-brightness').textContent = '100%';
-        document.getElementById('lbl-ps-contrast').textContent = '100%';
-        document.getElementById('lbl-ps-saturation').textContent = '100%';
-        document.getElementById('ps-wm-text').value = '';
-
-        document.querySelectorAll('#ps-crop-chips .ps-chip-btn').forEach(b => {
-            b.classList.toggle('active', b.getAttribute('data-crop') === 'free');
-        });
-        document.querySelectorAll('#ps-filter-presets .ps-chip-btn').forEach(b => {
-            b.classList.toggle('active', b.getAttribute('data-preset') === 'none');
         });
     }
 
-    /* ======================================================================
-       3. REAL-TIME CANVAS RENDERER (Crop, Rotate, Resize, Filters, Watermark)
-       ====================================================================== */
-    function renderCanvasPreview() {
-        if (!sourceImg) return;
-        const canvas = document.getElementById('ps-preview-canvas');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
+    function resetEditStateToSource() {
+        const w = sourceImage.naturalWidth || sourceImage.width || 1920;
+        const h = sourceImage.naturalHeight || sourceImage.height || 1080;
 
-        // 1. Calculate Center Crop Region on Source Image
-        const srcW = sourceMeta.origWidth;
-        const srcH = sourceMeta.origHeight;
-        let cropX = 0, cropY = 0, cropW = srcW, cropH = srcH;
+        editState.rotation = 0;
+        editState.flipH = 1;
+        editState.flipV = 1;
+        editState.aspectRatio = 'free';
+        editState.zoomCrop = 100;
+        editState.filterPreset = 'normal';
+        editState.brightness = 100;
+        editState.contrast = 100;
+        editState.saturation = 100;
+        editState.warmth = 0;
+        editState.targetWidth = w;
+        editState.targetHeight = h;
+        editState.outputFormat = 'image/jpeg';
+        editState.quality = 0.92;
+        isDirty = false;
 
-        if (editState.cropRatio !== 'free') {
-            const [rw, rh] = editState.cropRatio.split(':').map(Number);
-            const desiredRatio = rw / rh;
+        // Sync UI controls
+        const zSlider = document.getElementById('ps-zoom-crop-slider');
+        const zVal = document.getElementById('ps-zoom-crop-val');
+        if (zSlider) zSlider.value = '100';
+        if (zVal) zVal.textContent = '100%';
+
+        document.querySelectorAll('[data-aspect]').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-aspect') === 'free');
+        });
+        document.querySelectorAll('[data-preset]').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-preset') === 'normal');
+        });
+        syncActiveAdjustSliderUI();
+        updateDimensionInputsUI();
+    }
+
+    function computeCropBox(srcW, srcH) {
+        let cropW = srcW;
+        let cropH = srcH;
+
+        if (editState.aspectRatio !== 'free') {
+            const parts = editState.aspectRatio.split(':').map(Number);
+            const targetRatio = parts[0] / parts[1];
             const currentRatio = srcW / srcH;
 
-            if (currentRatio > desiredRatio) {
-                cropW = Math.round(srcH * desiredRatio);
-                cropX = Math.round((srcW - cropW) / 2);
+            if (currentRatio > targetRatio) {
+                cropH = srcH;
+                cropW = Math.round(srcH * targetRatio);
             } else {
-                cropH = Math.round(srcW / desiredRatio);
-                cropY = Math.round((srcH - cropH) / 2);
+                cropW = srcW;
+                cropH = Math.round(srcW / targetRatio);
             }
         }
 
-        // 2. Determine Output Canvas Dimensions
-        let outW = Math.max(16, Number(editState.targetWidth) || cropW);
-        let outH = Math.max(16, Number(editState.targetHeight) || cropH);
+        const zoomFactor = Math.max(1, editState.zoomCrop / 100);
+        cropW = Math.max(16, Math.round(cropW / zoomFactor));
+        cropH = Math.max(16, Math.round(cropH / zoomFactor));
 
-        if (editState.cropRatio !== 'free') {
-            const [rw, rh] = editState.cropRatio.split(':').map(Number);
-            outH = Math.round(outW * (rh / rw));
+        const sx = Math.round((srcW - cropW) / 2);
+        const sy = Math.round((srcH - cropH) / 2);
+
+        return { sx, sy, cropW, cropH };
+    }
+
+    function updateDimensionInputsUI() {
+        const wInp = document.getElementById('ps-input-width');
+        const hInp = document.getElementById('ps-input-height');
+        if (wInp) wInp.value = String(editState.targetWidth);
+        if (hInp) hInp.value = String(editState.targetHeight);
+    }
+
+    /**
+     * Renders the edited image onto a target canvas.
+     * For preview: caps at 1600px on longest side for instant 60fps responsiveness while staying crisp on high-DPI phones.
+     * For final save: renders at full targetWidth x targetHeight resolution.
+     */
+    function renderEditedToCanvas(targetCanvas, isFinalExport = false) {
+        if (!isImageLoaded || !targetCanvas) return;
+
+        const srcW = sourceImage.naturalWidth || sourceImage.width || 1920;
+        const srcH = sourceImage.naturalHeight || sourceImage.height || 1080;
+        const { sx, sy, cropW, cropH } = computeCropBox(srcW, srcH);
+
+        const isRotated90 = Math.abs(editState.rotation) % 180 === 90;
+        const baseOutW = editState.targetWidth || (isRotated90 ? cropH : cropW);
+        const baseOutH = editState.targetHeight || (isRotated90 ? cropW : cropH);
+
+        let outW = baseOutW;
+        let outH = baseOutH;
+
+        if (!isFinalExport) {
+            const maxPreviewDim = Math.min(1800, Math.round(Math.max(window.innerWidth, window.innerHeight) * (window.devicePixelRatio || 2)));
+            if (Math.max(outW, outH) > maxPreviewDim) {
+                const scale = maxPreviewDim / Math.max(outW, outH);
+                outW = Math.max(16, Math.round(outW * scale));
+                outH = Math.max(16, Math.round(outH * scale));
+            }
         }
 
-        const isRotated90 = (editState.rotation === 90 || editState.rotation === 270);
-        canvas.width = isRotated90 ? outH : outW;
-        canvas.height = isRotated90 ? outW : outH;
+        targetCanvas.width = outW;
+        targetCanvas.height = outH;
 
-        // 3. Apply CSS/Canvas Filter String (Brightness, Contrast, Saturation, Presets)
-        let filterStr = `brightness(${editState.brightness}%) contrast(${editState.contrast}%) saturate(${editState.saturation}%)`;
-        if (editState.presetFilter === 'grayscale') filterStr += ' grayscale(100%)';
-        else if (editState.presetFilter === 'sepia') filterStr += ' sepia(85%)';
-        else if (editState.presetFilter === 'vivid') filterStr += ' saturate(145%) contrast(112%)';
-        else if (editState.presetFilter === 'warm') filterStr += ' sepia(28%) saturate(125%)';
-        else if (editState.presetFilter === 'cool') filterStr += ' hue-rotate(14deg) saturate(110%)';
+        const ctx = targetCanvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.clearRect(0, 0, outW, outH);
+
+        if (editState.outputFormat === 'image/jpeg') {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, outW, outH);
+        }
 
         ctx.save();
-        ctx.filter = filterStr;
 
-        // 4. Translate, Rotate & Flip
-        ctx.translate(canvas.width / 2, canvas.height / 2);
+        // Apply CSS canvas filter for Brightness, Contrast, Saturation & Warmth
+        const sepiaAmt = editState.warmth > 0 ? Math.min(45, editState.warmth) : 0;
+        const hueRot = editState.warmth < 0 ? `${editState.warmth * 1.2}deg` : '0deg';
+        ctx.filter = `brightness(${editState.brightness}%) contrast(${editState.contrast}%) saturate(${editState.saturation}%) sepia(${sepiaAmt}%) hue-rotate(${hueRot})`;
+
+        ctx.translate(outW / 2, outH / 2);
         ctx.rotate((editState.rotation * Math.PI) / 180);
         ctx.scale(editState.flipH, editState.flipV);
 
-        ctx.drawImage(
-            sourceImg,
-            cropX, cropY, cropW, cropH,
-            -outW / 2, -outH / 2, outW, outH
-        );
+        const drawW = isRotated90 ? outH : outW;
+        const drawH = isRotated90 ? outW : outH;
+
+        ctx.drawImage(sourceImage, sx, sy, cropW, cropH, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.restore();
+    }
 
-        // 5. Draw Custom Text Watermark if entered
-        if (editState.watermarkText && editState.watermarkText.trim().length > 0) {
-            ctx.save();
-            const wmText = editState.watermarkText.trim();
-            const scaledFontPx = Math.max(14, Math.round((editState.watermarkSize / 1000) * Math.max(canvas.width, canvas.height)));
-            ctx.font = `bold ${scaledFontPx}px Inter, sans-serif`;
-            ctx.globalAlpha = editState.watermarkOpacity / 100;
-            ctx.fillStyle = editState.watermarkColor;
-            ctx.shadowColor = 'rgba(0,0,0,0.75)';
-            ctx.shadowBlur = 6;
-            ctx.shadowOffsetX = 1;
-            ctx.shadowOffsetY = 1;
+    function renderPreviewCanvas() {
+        const canvas = document.getElementById('ps-preview-canvas');
+        if (!canvas || !isImageLoaded) return;
 
-            const metrics = ctx.measureText(wmText);
-            const pad = Math.max(16, Math.round(scaledFontPx * 0.8));
-            let tx = pad;
-            let ty = canvas.height - pad;
+        renderEditedToCanvas(canvas, false);
+        updateCropOverlayBounds();
 
-            if (editState.watermarkPos === 'bottom-right') {
-                tx = canvas.width - metrics.width - pad;
-                ty = canvas.height - pad;
-            } else if (editState.watermarkPos === 'bottom-left') {
-                tx = pad;
-                ty = canvas.height - pad;
-            } else if (editState.watermarkPos === 'top-right') {
-                tx = canvas.width - metrics.width - pad;
-                ty = pad + scaledFontPx;
-            } else if (editState.watermarkPos === 'center') {
-                tx = (canvas.width - metrics.width) / 2;
-                ty = canvas.height / 2;
-            }
-
-            ctx.fillText(wmText, tx, ty);
-            ctx.restore();
+        const resPill = document.getElementById('ps-live-res-pill');
+        if (resPill) {
+            resPill.textContent = `${editState.targetWidth} × ${editState.targetHeight}`;
         }
 
-        // 6. Compute Real-Time Output File Size & Update Status Pill
-        canvas.toBlob((blob) => {
-            if (!blob) return;
-            lastOutputBlob = blob;
-            const origStr = formatBytes(sourceMeta.sizeBytes);
-            const newStr = formatBytes(blob.size);
-            const diffPct = sourceMeta.sizeBytes > 0
-                ? Math.round((1 - blob.size / sourceMeta.sizeBytes) * 100)
-                : 0;
-            const savingsTag = diffPct > 0 ? ` (-${diffPct}%)` : '';
+        const mp = ((editState.targetWidth * editState.targetHeight) / 1000000).toFixed(1);
+        const fmtName = editState.outputFormat.replace('image/', '').toUpperCase();
+        const statusEl = document.getElementById('ps-stage-status');
+        if (statusEl) {
+            statusEl.textContent = `${editState.targetWidth}×${editState.targetHeight} (${mp} MP) • ${fmtName} ${Math.round(editState.quality * 100)}%`;
+        }
 
-            const pill = document.getElementById('ps-live-stats-pill');
-            if (pill) {
-                pill.textContent = `${canvas.width}×${canvas.height} px • Orig: ${origStr} → New: ${newStr}${savingsTag}`;
-            }
+        const exifFolder = document.getElementById('ps-exif-folder');
+        const exifMp = document.getElementById('ps-exif-mp');
+        const exifMime = document.getElementById('ps-exif-mime');
+        if (exifFolder) exifFolder.textContent = currentMediaItem?.folder || 'Gallery';
+        if (exifMp) exifMp.textContent = `${mp} MP`;
+        if (exifMime) exifMime.textContent = fmtName;
+    }
 
-            const compOrig = document.getElementById('ps-comp-orig-size');
-            const compNew = document.getElementById('ps-comp-new-size');
-            const compDims = document.getElementById('ps-comp-dims');
-            if (compOrig) compOrig.textContent = `${origStr} (${sourceMeta.origWidth}×${sourceMeta.origHeight})`;
-            if (compNew) compNew.textContent = `${newStr}${savingsTag}`;
-            if (compDims) compDims.textContent = `${canvas.width} × ${canvas.height} px`;
-        }, editState.exportFormat, editState.exportQuality);
+    function updateCropOverlayBounds() {
+        const canvas = document.getElementById('ps-preview-canvas');
+        const overlay = document.getElementById('ps-crop-overlay');
+        if (!canvas || !overlay) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const parentRect = canvas.parentElement.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        overlay.style.width = `${rect.width}px`;
+        overlay.style.height = `${rect.height}px`;
+        overlay.style.left = `${rect.left - parentRect.left}px`;
+        overlay.style.top = `${rect.top - parentRect.top}px`;
+        overlay.classList.toggle('active', activeToolTab === 'transform' && (editState.aspectRatio !== 'free' || editState.zoomCrop > 100));
     }
 
     /* ======================================================================
-       4. BINARY JPEG EXIF METADATA PARSER & PRIVACY STRIPPER
+       SAVE & EXIT TO "PIXORA Edited" FOLDER (NEVER OVERWRITES ORIGINAL)
        ====================================================================== */
-    function parseJpegExif(arrayBuffer) {
-        const result = {
-            hasExifHeader: false,
-            cameraMake: 'Not embedded',
-            cameraModel: 'Not embedded',
-            software: 'Standard encoder',
-            dateTime: 'Not embedded',
-            gpsDetected: 'No GPS coordinates found'
+    async function saveToPixoraEditedAndExit() {
+        if (!isImageLoaded) {
+            window.showToast?.('Load a photo first');
+            return;
+        }
+
+        closeHeaderMenu();
+        document.getElementById('ps-exit-confirm-modal')?.classList.add('hidden');
+        window.showToast?.('Saving to "PIXORA Edited"...');
+
+        const exportCanvas = document.createElement('canvas');
+        renderEditedToCanvas(exportCanvas, true);
+
+        const extMap = {
+            'image/jpeg': 'jpg',
+            'image/png': 'png',
+            'image/webp': 'webp'
         };
+        const ext = extMap[editState.outputFormat] || 'jpg';
+        const origBase = (currentMediaItem?.name || 'Photo')
+            .replace(/\.[^/.]+$/, '')
+            .replace(/[^a-zA-Z0-9_-]/g, '_')
+            .slice(0, 28);
+        const timestamp = Date.now();
+        const newFileName = `PIXORA_Edited_${origBase}_${timestamp}.${ext}`;
+
+        const dataUrl = exportCanvas.toDataURL(editState.outputFormat, editState.quality);
 
         try {
-            const view = new DataView(arrayBuffer);
-            if (view.byteLength < 12 || view.getUint16(0) !== 0xFFD8) {
-                return result;
+            let savedItem = null;
+            if (window.PixoraMediaBridge && window.PixoraMediaBridge.saveEditedPhotoToGallery) {
+                savedItem = await window.PixoraMediaBridge.saveEditedPhotoToGallery({
+                    dataUrl,
+                    fileName: newFileName,
+                    mimeType: editState.outputFormat,
+                    width: exportCanvas.width,
+                    height: exportCanvas.height
+                });
             }
 
-            let offset = 2;
-            while (offset + 4 < view.byteLength) {
-                const marker = view.getUint16(offset);
-                offset += 2;
-                if (marker === 0xFFE1) { // APP1 EXIF Marker
-                    const segLength = view.getUint16(offset);
-                    result.hasExifHeader = true;
-
-                    // Extract printable ASCII strings inside EXIF segment for Make/Model/Date/GPS
-                    const segBytes = new Uint8Array(arrayBuffer, offset + 2, Math.min(segLength - 2, view.byteLength - (offset + 2)));
-                    const ascii = Array.from(segBytes)
-                        .map(b => (b >= 32 && b <= 126) ? String.fromCharCode(b) : '|')
-                        .join('');
-
-                    if (ascii.includes('GPS')) {
-                        result.gpsDetected = 'GPS Location Segment Present';
-                    }
-
-                    const dateMatch = ascii.match(/20\d{2}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}/);
-                    if (dateMatch) result.dateTime = dateMatch[0];
-
-                    const brands = ['Samsung', 'Xiaomi', 'Redmi', 'OnePlus', 'Google', 'Apple', 'OPPO', 'vivo', 'Realme', 'Motorola', 'Canon', 'Nikon', 'Sony'];
-                    for (const brand of brands) {
-                        if (ascii.toLowerCase().includes(brand.toLowerCase())) {
-                            result.cameraMake = brand;
-                            break;
-                        }
-                    }
-                    break;
-                } else if ((marker & 0xFF00) !== 0xFF00) {
-                    break;
-                } else {
-                    const len = view.getUint16(offset);
-                    offset += len;
+            // Also ensure a custom/virtual album entry for "PIXORA Edited" is registered
+            if (window.PixoraStorage && savedItem) {
+                const customAlbums = PixoraStorage.getCustomAlbums();
+                let editedAlb = customAlbums.find(a => a.name.toLowerCase() === 'pixora edited');
+                if (!editedAlb) {
+                    editedAlb = PixoraStorage.createCustomAlbum('PIXORA Edited');
+                }
+                if (editedAlb) {
+                    PixoraStorage.addMediaToCustomAlbum(editedAlb.id, savedItem.uri);
                 }
             }
-        } catch {}
 
-        return result;
+            if (window.PixoraApp && window.PixoraApp.addSavedMediaItem && savedItem) {
+                window.PixoraApp.addSavedMediaItem(savedItem);
+            } else if (window.PixoraApp && window.PixoraApp.refreshUI) {
+                window.PixoraApp.refreshUI();
+            }
+
+            isDirty = false;
+            close();
+            window.showToast?.(`✓ Saved to "PIXORA Edited" (${newFileName})`);
+        } catch (err) {
+            console.error('Save error:', err);
+            window.showToast?.('Failed to save edited photo');
+        }
     }
 
-    function renderExifMetadataTable() {
-        const box = document.getElementById('ps-exif-details-box');
-        if (!box) return;
-
-        const w = sourceMeta.origWidth;
-        const h = sourceMeta.origHeight;
-        const mp = ((w * h) / 1000000).toFixed(2);
-        const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
-        const div = gcd(w, h) || 1;
-        const ex = sourceMeta.exifData || {};
-
-        box.innerHTML = `
-            <div class="ps-exif-row"><span>File Name</span><strong>${sourceMeta.name}</strong></div>
-            <div class="ps-exif-row"><span>Dimensions</span><strong>${w} × ${h} px (${mp} MP)</strong></div>
-            <div class="ps-exif-row"><span>Aspect Ratio</span><strong>${Math.round(w/div)}:${Math.round(h/div)}</strong></div>
-            <div class="ps-exif-row"><span>Original File Size</span><strong>${formatBytes(sourceMeta.sizeBytes)}</strong></div>
-            <div class="ps-exif-row"><span>MIME Format</span><strong>${sourceMeta.mimeType.toUpperCase()}</strong></div>
-            <div class="ps-exif-row"><span>EXIF APP1 Header</span><strong>${ex.hasExifHeader ? 'Present in File' : 'Clean (No EXIF Header)'}</strong></div>
-            <div class="ps-exif-row"><span>Camera / Brand</span><strong>${ex.cameraMake || 'Not embedded'}</strong></div>
-            <div class="ps-exif-row"><span>Capture Timestamp</span><strong>${ex.dateTime || 'Not embedded'}</strong></div>
-            <div class="ps-exif-row"><span>GPS Location Tag</span><strong>${ex.gpsDetected || 'None'}</strong></div>
-        `;
-    }
-
-    /* ======================================================================
-       5. GALLERY PICKER DRAWER & EXPORT DOWNLOAD
-       ====================================================================== */
-    async function openGalleryPicker() {
+    async function openGalleryPickerDrawer() {
+        closeHeaderMenu();
         const drawer = document.getElementById('ps-gallery-drawer');
         const grid = document.getElementById('ps-gallery-drawer-grid');
         if (!drawer || !grid) return;
 
         drawer.classList.remove('hidden');
-        grid.innerHTML = '<p style="grid-column:1/-1;">Loading gallery photos...</p>';
+        grid.innerHTML = '<p style="grid-column:1/-1;padding:12px;">Loading gallery photos...</p>';
 
-        let items = [];
-        if (window.PixoraMediaBridge && window.PixoraMediaBridge.scanDeviceMedia) {
+        let photos = [];
+        if (window.PixoraMediaBridge) {
             const all = await window.PixoraMediaBridge.scanDeviceMedia(false);
-            items = all.filter(m => m.type === 'image');
+            photos = all.filter(m => m.type === 'image');
         }
 
-        if (items.length === 0) {
-            grid.innerHTML = '<p style="grid-column:1/-1;">No photos found. Tap "Device" button in top bar to pick a file.</p>';
+        if (photos.length === 0) {
+            grid.innerHTML = '<p style="grid-column:1/-1;padding:12px;">No photos found.</p>';
             return;
         }
 
         grid.innerHTML = '';
-        items.forEach(item => {
+        photos.forEach(item => {
             const tile = document.createElement('div');
             tile.className = 'media-tile';
-            tile.innerHTML = `
-                <img src="${item.thumbUrl}" alt="${item.name}" loading="lazy">
-                <span class="tile-folder-tag">${item.name.slice(0, 14)}</span>
-            `;
-            tile.addEventListener('click', () => {
+            tile.innerHTML = `<img src="${item.thumbUrl}" alt="${item.name}" loading="lazy">`;
+            tile.addEventListener('click', async () => {
                 drawer.classList.add('hidden');
-                loadFromUrl(item.fullUrl || item.thumbUrl, item.name, item.sizeBytes);
-                notify(`Loaded ${item.name}`);
+                await loadMediaItemIntoEditor(item);
+                window.showToast?.(`Loaded "${item.name}"`);
             });
             grid.appendChild(tile);
         });
     }
 
-    function exportAndDownload(customSuffix = 'Edited') {
-        if (!lastOutputBlob) {
-            notify('Please load an image first');
-            return;
-        }
-        const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-        const ext = extMap[editState.exportFormat] || 'jpg';
-        const baseName = sourceMeta.name.replace(/\.[^/.]+$/, '');
-        const outFileName = `${baseName}_${customSuffix}.${ext}`;
-
-        const url = URL.createObjectURL(lastOutputBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = outFileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2500);
-        notify(`Saved ${outFileName} (${formatBytes(lastOutputBlob.size)})!`);
-    }
-
-    /* ======================================================================
-       6. EVENT BINDINGS
-       ====================================================================== */
-    function bindPhotoStudioEvents() {
-        document.getElementById('btn-close-photo-studio')?.addEventListener('click', close);
-
-        // Sub-tabs
-        document.querySelectorAll('#ps-subtabs-nav .ps-tab-btn').forEach(btn => {
-            btn.addEventListener('click', () => switchSubTab(btn.getAttribute('data-pstab')));
+    function bindStudioEvents() {
+        // Back / Exit button
+        document.getElementById('btn-ps-back')?.addEventListener('click', () => {
+            handleBackOrExitRequest();
         });
 
-        // Pick from Gallery or Device
-        document.getElementById('btn-ps-pick-gallery')?.addEventListener('click', openGalleryPicker);
+        // Exit Confirmation Dialog Buttons
+        document.getElementById('btn-ps-confirm-save-exit')?.addEventListener('click', saveToPixoraEditedAndExit);
+        document.getElementById('btn-ps-confirm-discard')?.addEventListener('click', () => {
+            isDirty = false;
+            close();
+        });
+        document.getElementById('btn-ps-cancel-exit')?.addEventListener('click', () => {
+            document.getElementById('ps-exit-confirm-modal')?.classList.add('hidden');
+        });
+
+        // 3-Dot Header Menu Toggle
+        const btnMore = document.getElementById('btn-ps-more-menu');
+        const menuPopover = document.getElementById('ps-header-menu');
+        btnMore?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = menuPopover.classList.contains('hidden');
+            menuPopover.classList.toggle('hidden', !willOpen);
+            btnMore.setAttribute('aria-expanded', String(willOpen));
+        });
+
+        document.addEventListener('click', (e) => {
+            if (isHeaderMenuOpen() && !e.target.closest('#ps-header-menu') && !e.target.closest('#btn-ps-more-menu')) {
+                closeHeaderMenu();
+            }
+        });
+
+        // 3-Dot Menu Actions
+        document.querySelectorAll('#ps-header-menu [data-ps-menu]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const act = btn.getAttribute('data-ps-menu');
+                closeHeaderMenu();
+                switch (act) {
+                    case 'save-exit':
+                    case 'strip-exif':
+                        saveToPixoraEditedAndExit();
+                        break;
+                    case 'pick-gallery':
+                        openGalleryPickerDrawer();
+                        break;
+                    case 'pick-device': {
+                        const inp = document.getElementById('ps-device-file-input');
+                        if (inp) { inp.value = ''; inp.click(); }
+                        break;
+                    }
+                    case 'reset-edits':
+                        resetEditStateToSource();
+                        renderPreviewCanvas();
+                        window.showToast?.('Edits reset to original');
+                        break;
+                    case 'discard-exit':
+                        isDirty = false;
+                        close();
+                        break;
+                }
+            });
+        });
+
+        // Device File Input
+        document.getElementById('ps-device-file-input')?.addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const objUrl = URL.createObjectURL(file);
+            await loadMediaItemIntoEditor({
+                id: 'local_' + Date.now(),
+                uri: objUrl,
+                name: file.name,
+                folder: 'Device',
+                type: 'image',
+                sizeBytes: file.size,
+                fullUrl: objUrl,
+                thumbUrl: objUrl
+            });
+        });
+
         document.getElementById('btn-close-ps-drawer')?.addEventListener('click', () => {
             document.getElementById('ps-gallery-drawer')?.classList.add('hidden');
         });
-        document.getElementById('btn-ps-pick-device')?.addEventListener('click', () => {
-            const inp = document.getElementById('ps-input-file');
-            if (inp) { inp.value = ''; inp.click(); }
-        });
-        document.getElementById('ps-input-file')?.addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (file) {
-                const url = URL.createObjectURL(file);
-                loadFromUrl(url, file.name, file.size);
-            }
+
+        // Bottom Mode Tabs
+        document.querySelectorAll('.ps-tab-btn[data-pstab]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                switchToolTab(btn.getAttribute('data-pstab'));
+            });
         });
 
-        // Save buttons
-        document.getElementById('btn-ps-save-now')?.addEventListener('click', () => exportAndDownload('Pixora'));
-        document.getElementById('btn-ps-download-compressed')?.addEventListener('click', () => exportAndDownload('Compressed'));
-        document.getElementById('btn-ps-strip-exif')?.addEventListener('click', () => {
-            exportAndDownload('Clean_NoEXIF');
-            notify('EXIF & GPS metadata stripped via clean Canvas re-encoding!');
-        });
+        // Quick Save & Exit Button
+        document.getElementById('btn-ps-save-quick')?.addEventListener('click', saveToPixoraEditedAndExit);
 
-        // Rotate & Flip
+        // Rotate & Flip Controls
         document.getElementById('btn-ps-rot-left')?.addEventListener('click', () => {
-            editState.rotation = (editState.rotation + 270) % 360;
-            renderCanvasPreview();
+            editState.rotation = (editState.rotation - 90) % 360;
+            const tmp = editState.targetWidth;
+            editState.targetWidth = editState.targetHeight;
+            editState.targetHeight = tmp;
+            isDirty = true;
+            updateDimensionInputsUI();
+            renderPreviewCanvas();
         });
+
         document.getElementById('btn-ps-rot-right')?.addEventListener('click', () => {
             editState.rotation = (editState.rotation + 90) % 360;
-            renderCanvasPreview();
+            const tmp = editState.targetWidth;
+            editState.targetWidth = editState.targetHeight;
+            editState.targetHeight = tmp;
+            isDirty = true;
+            updateDimensionInputsUI();
+            renderPreviewCanvas();
         });
+
         document.getElementById('btn-ps-flip-h')?.addEventListener('click', () => {
             editState.flipH *= -1;
-            renderCanvasPreview();
+            isDirty = true;
+            renderPreviewCanvas();
         });
+
         document.getElementById('btn-ps-flip-v')?.addEventListener('click', () => {
             editState.flipV *= -1;
-            renderCanvasPreview();
-        });
-        document.getElementById('btn-ps-reset-all')?.addEventListener('click', () => {
-            resetEditStateToOriginal();
-            renderCanvasPreview();
-            notify('Reset all edits to original');
+            isDirty = true;
+            renderPreviewCanvas();
         });
 
-        // Crop ratio chips
-        document.querySelectorAll('#ps-crop-chips .ps-chip-btn').forEach(btn => {
+        // Aspect Ratio Crop Chips
+        document.querySelectorAll('[data-aspect]').forEach(btn => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('#ps-crop-chips .ps-chip-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                editState.cropRatio = btn.getAttribute('data-crop');
-                renderCanvasPreview();
+                editState.aspectRatio = btn.getAttribute('data-aspect');
+                isDirty = true;
+                document.querySelectorAll('[data-aspect]').forEach(b => {
+                    b.classList.toggle('active', b.getAttribute('data-aspect') === editState.aspectRatio);
+                });
+                const srcW = sourceImage.naturalWidth || sourceImage.width || 1920;
+                const srcH = sourceImage.naturalHeight || sourceImage.height || 1080;
+                const { cropW, cropH } = computeCropBox(srcW, srcH);
+                const isRot90 = Math.abs(editState.rotation) % 180 === 90;
+                editState.targetWidth = isRot90 ? cropH : cropW;
+                editState.targetHeight = isRot90 ? cropW : cropH;
+                updateDimensionInputsUI();
+                renderPreviewCanvas();
             });
         });
 
-        // Resize inputs & quick scale
-        const wInp = document.getElementById('ps-input-width');
-        const hInp = document.getElementById('ps-input-height');
-
-        wInp?.addEventListener('input', () => {
-            const val = parseInt(wInp.value, 10);
-            if (!isNaN(val) && val >= 16) {
-                editState.targetWidth = val;
-                if (editState.lockAspect && sourceMeta.origWidth > 0) {
-                    editState.targetHeight = Math.round((val * sourceMeta.origHeight) / sourceMeta.origWidth);
-                    if (hInp) hInp.value = editState.targetHeight;
-                }
-                renderCanvasPreview();
-            }
+        // Zoom Crop Slider
+        document.getElementById('ps-zoom-crop-slider')?.addEventListener('input', (e) => {
+            editState.zoomCrop = Number(e.target.value) || 100;
+            isDirty = true;
+            const lbl = document.getElementById('ps-zoom-crop-val');
+            if (lbl) lbl.textContent = `${editState.zoomCrop}%`;
+            const srcW = sourceImage.naturalWidth || sourceImage.width || 1920;
+            const srcH = sourceImage.naturalHeight || sourceImage.height || 1080;
+            const { cropW, cropH } = computeCropBox(srcW, srcH);
+            const isRot90 = Math.abs(editState.rotation) % 180 === 90;
+            editState.targetWidth = isRot90 ? cropH : cropW;
+            editState.targetHeight = isRot90 ? cropW : cropH;
+            updateDimensionInputsUI();
+            renderPreviewCanvas();
         });
 
-        hInp?.addEventListener('input', () => {
-            const val = parseInt(hInp.value, 10);
-            if (!isNaN(val) && val >= 16) {
-                editState.targetHeight = val;
-                if (editState.lockAspect && sourceMeta.origHeight > 0) {
-                    editState.targetWidth = Math.round((val * sourceMeta.origWidth) / sourceMeta.origHeight);
-                    if (wInp) wInp.value = editState.targetWidth;
-                }
-                renderCanvasPreview();
-            }
-        });
-
-        document.querySelectorAll('[data-scale]').forEach(btn => {
+        // Adjust Parameter Chips
+        document.querySelectorAll('#ps-adjust-param-strip [data-adj]').forEach(btn => {
             btn.addEventListener('click', () => {
-                const factor = parseFloat(btn.getAttribute('data-scale'));
-                editState.targetWidth = Math.max(16, Math.round(sourceMeta.origWidth * factor));
-                editState.targetHeight = Math.max(16, Math.round(sourceMeta.origHeight * factor));
-                if (wInp) wInp.value = editState.targetWidth;
-                if (hInp) hInp.value = editState.targetHeight;
-                renderCanvasPreview();
+                activeAdjustParam = btn.getAttribute('data-adj');
+                document.querySelectorAll('#ps-adjust-param-strip [data-adj]').forEach(b => {
+                    b.classList.toggle('active', b.getAttribute('data-adj') === activeAdjustParam);
+                });
+                syncActiveAdjustSliderUI();
             });
         });
 
-        // Filters & Sliders
-        document.querySelectorAll('#ps-filter-presets .ps-chip-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('#ps-filter-presets .ps-chip-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                editState.presetFilter = btn.getAttribute('data-preset');
-                renderCanvasPreview();
-            });
-        });
-
-        const bindSlider = (sliderId, labelId, stateKey, unit = '%') => {
-            const sl = document.getElementById(sliderId);
-            const lb = document.getElementById(labelId);
-            sl?.addEventListener('input', () => {
-                editState[stateKey] = Number(sl.value);
-                if (lb) lb.textContent = `${sl.value}${unit}`;
-                renderCanvasPreview();
-            });
-        };
-
-        bindSlider('ps-slider-brightness', 'lbl-ps-brightness', 'brightness', '%');
-        bindSlider('ps-slider-contrast', 'lbl-ps-contrast', 'contrast', '%');
-        bindSlider('ps-slider-saturation', 'lbl-ps-saturation', 'saturation', '%');
-        bindSlider('ps-wm-size', 'lbl-ps-wm-size', 'watermarkSize', ' px');
-        bindSlider('ps-wm-opacity', 'lbl-ps-wm-opacity', 'watermarkOpacity', '%');
-
-        // Watermark Text, Position & Color
-        document.getElementById('ps-wm-text')?.addEventListener('input', (e) => {
-            editState.watermarkText = e.target.value;
-            renderCanvasPreview();
-        });
-        document.getElementById('ps-wm-pos')?.addEventListener('change', (e) => {
-            editState.watermarkPos = e.target.value;
-            renderCanvasPreview();
-        });
-        document.getElementById('ps-wm-color')?.addEventListener('input', (e) => {
-            editState.watermarkColor = e.target.value;
-            renderCanvasPreview();
-        });
-
-        // Compression & Format
-        document.getElementById('ps-export-format')?.addEventListener('change', (e) => {
-            editState.exportFormat = e.target.value;
-            renderCanvasPreview();
-        });
-        document.getElementById('ps-slider-quality')?.addEventListener('input', (e) => {
+        // Unified Adjust Slider
+        document.getElementById('ps-active-adj-slider')?.addEventListener('input', (e) => {
             const val = Number(e.target.value);
-            editState.exportQuality = val / 100;
-            const lb = document.getElementById('lbl-ps-quality');
-            if (lb) lb.textContent = `${val}%`;
-            renderCanvasPreview();
+            editState[activeAdjustParam] = val;
+            isDirty = true;
+            const valEl = document.getElementById('ps-active-adj-val');
+            if (valEl) {
+                valEl.textContent = activeAdjustParam === 'warmth'
+                    ? `${val > 0 ? '+' : ''}${val}`
+                    : `${val}%`;
+            }
+            renderPreviewCanvas();
+        });
+
+        // Resize Inputs & Scale Presets
+        const wInput = document.getElementById('ps-input-width');
+        const hInput = document.getElementById('ps-input-height');
+
+        wInput?.addEventListener('change', () => {
+            const newW = Math.max(32, Math.min(8000, Number(wInput.value) || editState.targetWidth));
+            const ratio = (editState.targetHeight || 1) / (editState.targetWidth || 1);
+            editState.targetWidth = newW;
+            if (editState.lockAspect) {
+                editState.targetHeight = Math.max(32, Math.round(newW * ratio));
+            }
+            isDirty = true;
+            updateDimensionInputsUI();
+            renderPreviewCanvas();
+        });
+
+        hInput?.addEventListener('change', () => {
+            const newH = Math.max(32, Math.min(8000, Number(hInput.value) || editState.targetHeight));
+            const ratio = (editState.targetWidth || 1) / (editState.targetHeight || 1);
+            editState.targetHeight = newH;
+            if (editState.lockAspect) {
+                editState.targetWidth = Math.max(32, Math.round(newH * ratio));
+            }
+            isDirty = true;
+            updateDimensionInputsUI();
+            renderPreviewCanvas();
+        });
+
+        document.querySelectorAll('[data-scale-preset]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const factor = parseFloat(btn.getAttribute('data-scale-preset')) || 1;
+                const srcW = sourceImage.naturalWidth || sourceImage.width || 1920;
+                const srcH = sourceImage.naturalHeight || sourceImage.height || 1080;
+                const { cropW, cropH } = computeCropBox(srcW, srcH);
+                const isRot90 = Math.abs(editState.rotation) % 180 === 90;
+                editState.targetWidth = Math.max(32, Math.round((isRot90 ? cropH : cropW) * factor));
+                editState.targetHeight = Math.max(32, Math.round((isRot90 ? cropW : cropH) * factor));
+                isDirty = true;
+                updateDimensionInputsUI();
+                renderPreviewCanvas();
+            });
+        });
+
+        // Output Format Chips
+        document.querySelectorAll('[data-fmt]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                editState.outputFormat = btn.getAttribute('data-fmt');
+                isDirty = true;
+                document.querySelectorAll('[data-fmt]').forEach(b => {
+                    b.classList.toggle('active', b.getAttribute('data-fmt') === editState.outputFormat);
+                });
+                renderPreviewCanvas();
+            });
+        });
+
+        // Quality Slider
+        document.getElementById('ps-quality-slider')?.addEventListener('input', (e) => {
+            const val = Number(e.target.value) || 92;
+            editState.quality = val / 100;
+            isDirty = true;
+            const qVal = document.getElementById('ps-quality-val');
+            if (qVal) qVal.textContent = `${val}%`;
+            renderPreviewCanvas();
+        });
+
+        window.addEventListener('resize', () => {
+            if (isOpen()) updateCropOverlayBounds();
         });
     }
 
-    function formatBytes(bytes) {
-        if (!bytes) return '0 KB';
-        const kb = bytes / 1024;
-        if (kb < 1024) return `${kb.toFixed(1)} KB`;
-        return `${(kb / 1024).toFixed(2)} MB`;
-    }
-
-    function notify(msg) {
-        if (window.showToast) window.showToast(msg);
-    }
-
-    // Automatically hook into Tools tab cards (`photo-editor`, `exif-inspector`, `compress-image`, `resize-image`)
     document.addEventListener('DOMContentLoaded', () => {
-        injectPhotoStudioUI();
-
+        injectStudioUI();
         document.addEventListener('click', (e) => {
-            const trigger = e.target.closest('[data-tool="photo-editor"], [data-tool="image-studio"], [data-tool="exif-inspector"], [data-tool="compress-image"], [data-tool="resize-image"]');
+            const trigger = e.target.closest('[data-tool="photo-editor"], [data-tool="exif-inspector"]');
             if (trigger) {
                 e.preventDefault();
                 e.stopPropagation();
-                const toolType = trigger.getAttribute('data-tool');
-                if (toolType === 'exif-inspector') open('exif');
-                else if (toolType === 'compress-image') open('compress');
-                else open('transform');
+                const isExif = trigger.getAttribute('data-tool') === 'exif-inspector';
+                open(isExif ? 'exif' : 'transform');
             }
         }, true);
     });
 
-    return {
+    const api = {
         open,
-        close
+        close,
+        isOpen,
+        handleBackOrExitRequest,
+        saveToPixoraEditedAndExit
     };
+
+    window.PixoraPhotoStudio = api;
+    return api;
 })();
-window.PixoraPhotoStudio = PixoraPhotoStudio;
