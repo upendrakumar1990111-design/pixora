@@ -1,6 +1,8 @@
 /**
- * PIXORA – QR Code Studio (web/js/qr_toolkit.js)
- * Phase 8: Offline URL, Text & Wi-Fi QR Generator + Live Camera & Image QR Scanner
+ * PIXORA v5.3 – Offline QR Code Studio (web/js/qr_toolkit.js)
+ * - Saves QR images directly to device storage in "Pictures/PIXORA/QR"
+ * - Supports PNG, JPG, and WEBP formats completely offline
+ * - Displays saved file location banner with Open & Share buttons
  */
 
 const PixoraQRToolkit = (() => {
@@ -8,7 +10,7 @@ const PixoraQRToolkit = (() => {
     let qrMode = 'url';         // 'url' | 'text' | 'wifi'
     let cameraStream = null;
     let scanInterval = null;
-    let libsReady = { qrious: false, jsqr: false };
+    let lastSavedQrRecord = null;
 
     function loadScript(src) {
         return new Promise((resolve, reject) => {
@@ -21,32 +23,15 @@ const PixoraQRToolkit = (() => {
     }
 
     async function ensureQRLibraries() {
-        if (window.QRious) {
-            libsReady.qrious = true;
-        } else {
+        if (!window.QRious) {
             try {
                 await loadScript('js/libs/qrious.min.js');
-                libsReady.qrious = Boolean(window.QRious);
-            } catch {
-                try {
-                    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js');
-                    libsReady.qrious = Boolean(window.QRious);
-                } catch {}
-            }
+            } catch {}
         }
-
-        if (window.jsQR) {
-            libsReady.jsqr = true;
-        } else {
+        if (!window.jsQR) {
             try {
                 await loadScript('js/libs/jsQR.min.js');
-                libsReady.jsqr = Boolean(window.jsQR);
-            } catch {
-                try {
-                    await loadScript('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js');
-                    libsReady.jsqr = Boolean(window.jsQR);
-                } catch {}
-            }
+            } catch {}
         }
     }
 
@@ -59,122 +44,129 @@ const PixoraQRToolkit = (() => {
             .qr-studio-modal {
                 position: fixed;
                 inset: 0;
-                background: var(--bg-main, #0B1020);
-                color: var(--text-main, #FFFFFF);
-                z-index: 230;
+                background: var(--bg-main, #070A12);
+                color: var(--text-main, #F8FAFC);
+                z-index: 235;
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
-                animation: qrFade 0.2s ease;
-            }
-            @keyframes qrFade {
-                from { opacity: 0; transform: translateY(10px); }
-                to   { opacity: 1; transform: translateY(0); }
+                animation: bouncyTabEnter 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
             }
             .qr-header {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 12px 16px;
-                background: var(--bg-surface, #151C2E);
-                border-bottom: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+                margin: 6px 8px;
+                padding: 8px 12px;
+                border-radius: 18px;
             }
             .qr-body {
                 flex: 1;
                 overflow-y: auto;
-                padding: 16px;
+                padding: 10px 12px 32px 12px;
                 max-width: 720px;
                 width: 100%;
                 margin: 0 auto;
                 display: flex;
                 flex-direction: column;
-                gap: 14px;
+                gap: 12px;
             }
             .qr-top-switch {
                 display: grid;
                 grid-template-columns: 1fr 1fr;
-                gap: 8px;
-                background: var(--bg-surface, #151C2E);
-                padding: 6px;
+                gap: 6px;
+                background: var(--bg-secondary);
+                padding: 5px;
                 border-radius: 14px;
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+                border: 1px solid var(--border-subtle);
             }
             .qr-switch-btn {
-                padding: 10px;
+                padding: 9px;
                 border-radius: 10px;
-                font-size: 0.84rem;
-                font-weight: 700;
-                color: var(--text-muted, #A6B0C3);
+                font-size: 0.81rem;
+                font-weight: 800;
+                color: var(--text-muted);
                 text-align: center;
             }
             .qr-switch-btn.active {
-                background: var(--primary, #7C5CFF);
+                background: linear-gradient(135deg, var(--primary), var(--secondary));
                 color: #FFFFFF;
             }
             .qr-card {
-                background: var(--bg-surface, #151C2E);
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+                background: var(--glass-reflection), var(--bg-surface);
+                border: 1px solid var(--border-subtle);
+                border-top: 1px solid var(--border-shine);
                 border-radius: 18px;
-                padding: 16px;
+                padding: 14px;
                 display: flex;
                 flex-direction: column;
-                gap: 12px;
+                gap: 11px;
+                box-shadow: var(--shadow-card);
             }
             .qr-type-chips {
                 display: flex;
-                gap: 8px;
+                gap: 7px;
                 flex-wrap: wrap;
             }
             .qr-chip {
-                padding: 7px 14px;
+                padding: 6px 13px;
                 border-radius: 999px;
-                font-size: 0.78rem;
+                font-size: 0.75rem;
                 font-weight: 700;
-                background: var(--bg-elevated, #1E2740);
-                color: var(--text-muted, #A6B0C3);
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+                background: var(--bg-elevated);
+                color: var(--text-muted);
+                border: 1px solid var(--border-subtle);
             }
             .qr-chip.active {
-                background: var(--secondary-soft, rgba(32,214,199,0.18));
-                color: var(--secondary, #20D6C7);
-                border-color: var(--secondary, #20D6C7);
+                background: var(--secondary-soft);
+                color: var(--secondary);
+                border-color: var(--secondary);
             }
             .qr-input, .qr-select {
                 width: 100%;
-                background: var(--bg-elevated, #1E2740);
-                color: var(--text-main, #FFFFFF);
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.1));
+                background: var(--bg-elevated);
+                color: var(--text-main);
+                border: 1px solid var(--border-subtle);
                 border-radius: 12px;
-                padding: 11px 13px;
-                font-size: 0.86rem;
+                padding: 10px 12px;
+                font-size: 0.83rem;
                 font-family: inherit;
                 outline: none;
             }
             .qr-preview-box {
                 background: #FFFFFF;
-                padding: 18px;
+                padding: 16px;
                 border-radius: 18px;
                 align-self: center;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                box-shadow: 0 10px 28px rgba(0,0,0,0.4);
+                box-shadow: 0 10px 26px rgba(0,0,0,0.38);
             }
             #qr-output-canvas {
-                width: 220px;
-                height: 220px;
+                width: 210px;
+                height: 210px;
                 display: block;
+            }
+            .qr-saved-banner {
+                background: rgba(16, 185, 129, 0.14);
+                border: 1px solid rgba(16, 185, 129, 0.45);
+                border-radius: 14px;
+                padding: 11px 13px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
             }
             .qr-camera-box {
                 position: relative;
                 width: 100%;
-                max-width: 420px;
+                max-width: 400px;
                 aspect-ratio: 1 / 1;
                 background: #050811;
                 border-radius: 18px;
                 overflow: hidden;
                 align-self: center;
-                border: 2px solid rgba(124, 92, 255, 0.4);
+                border: 2px solid rgba(139, 92, 246, 0.4);
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -188,16 +180,16 @@ const PixoraQRToolkit = (() => {
                 position: absolute;
                 width: 65%;
                 height: 65%;
-                border: 2px dashed #20D6C7;
+                border: 2px dashed #22D3EE;
                 border-radius: 16px;
                 pointer-events: none;
                 box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.35);
             }
             .qr-result-box {
-                background: var(--bg-elevated, #1E2740);
-                border: 1px solid rgba(32, 214, 199, 0.4);
+                background: var(--bg-elevated);
+                border: 1px solid rgba(34, 211, 238, 0.4);
                 border-radius: 14px;
-                padding: 14px;
+                padding: 13px;
                 word-break: break-all;
             }
         `;
@@ -209,39 +201,36 @@ const PixoraQRToolkit = (() => {
         modalEl.innerHTML = `
             <input type="file" id="qr-input-image-scan" class="hidden" accept="image/*">
 
-            <header class="qr-header">
+            <header class="qr-header glass-panel-4d">
                 <div style="display:flex;align-items:center;gap:10px;">
-                    <button class="icon-btn" id="btn-close-qr-modal">&larr;</button>
+                    <button class="icon-btn bouncy-press" id="btn-close-qr-modal" title="Back">&larr;</button>
                     <div>
-                        <h3 style="font-size:1.05rem;font-weight:800;">QR Code Studio</h3>
-                        <span style="font-size:0.72rem;color:var(--text-muted);">Create & Scan QR Codes Offline</span>
+                        <h3 style="font-size:1rem;font-weight:800;">QR Code Studio</h3>
+                        <span style="font-size:0.7rem;color:var(--text-muted);">Saves directly to Pictures/PIXORA/QR</span>
                     </div>
                 </div>
-                <span class="runtime-pill">Offline Ready</span>
+                <span class="runtime-pill">100% Offline</span>
             </header>
 
             <div class="qr-body">
-                <!-- Mode Switcher -->
                 <div class="qr-top-switch">
-                    <button class="qr-switch-btn active" data-qrtab="generate">Create QR Code</button>
-                    <button class="qr-switch-btn" data-qrtab="scan">Scan QR Code</button>
+                    <button class="qr-switch-btn bouncy-press active" data-qrtab="generate">Create QR Code</button>
+                    <button class="qr-switch-btn bouncy-press" data-qrtab="scan">Scan QR Code</button>
                 </div>
 
                 <!-- ==================== 1. GENERATE QR PANEL ==================== -->
                 <div id="qr-panel-generate" class="qr-card">
                     <div class="qr-type-chips" id="qr-type-chips">
-                        <button class="qr-chip active" data-qrmode="url">Website / URL</button>
-                        <button class="qr-chip" data-qrmode="text">Text / Message</button>
-                        <button class="qr-chip" data-qrmode="wifi">Wi-Fi Auto-Connect</button>
+                        <button class="qr-chip bouncy-press active" data-qrmode="url">Website / URL</button>
+                        <button class="qr-chip bouncy-press" data-qrmode="text">Text / Message</button>
+                        <button class="qr-chip bouncy-press" data-qrmode="wifi">Wi-Fi Auto-Connect</button>
                     </div>
 
-                    <!-- URL / Text Input -->
                     <div id="qr-input-group-standard">
-                        <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:4px;" id="qr-std-label">Enter Website URL</label>
-                        <input type="text" id="qr-text-value" class="qr-input" placeholder="https://example.com" value="https://github.com">
+                        <label style="font-size:0.73rem;color:var(--text-muted);display:block;margin-bottom:4px;font-weight:700;" id="qr-std-label">Enter Website URL</label>
+                        <input type="text" id="qr-text-value" class="qr-input" placeholder="https://example.com" value="https://pixora.app">
                     </div>
 
-                    <!-- Wi-Fi Input Fields -->
                     <div id="qr-input-group-wifi" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
                         <input type="text" id="qr-wifi-ssid" class="qr-input" placeholder="Wi-Fi Network Name (SSID)">
                         <input type="text" id="qr-wifi-pass" class="qr-input" placeholder="Wi-Fi Password">
@@ -252,34 +241,56 @@ const PixoraQRToolkit = (() => {
                         </select>
                     </div>
 
-                    <!-- Color & Size Customization -->
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                    <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;">
                         <div>
-                            <label style="font-size:0.73rem;color:var(--text-muted);">QR Foreground Color</label>
+                            <label style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">QR Color</label>
                             <select id="qr-fg-color" class="qr-select">
-                                <option value="#0B1020">Pixora Deep Navy</option>
-                                <option value="#000000">Classic Black</option>
-                                <option value="#5B36F2">Pixora Purple</option>
-                                <option value="#0B7A70">Deep Teal</option>
+                                <option value="#0B1020">Deep Navy</option>
+                                <option value="#000000">Pure Black</option>
+                                <option value="#6D28D9">Pixora Purple</option>
+                                <option value="#0891B2">Deep Cyan</option>
                             </select>
                         </div>
                         <div>
-                            <label style="font-size:0.73rem;color:var(--text-muted);">Resolution</label>
+                            <label style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">Format</label>
+                            <select id="qr-format-select" class="qr-select">
+                                <option value="png">PNG (Sharp)</option>
+                                <option value="jpg">JPG</option>
+                                <option value="webp">WEBP</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">Resolution</label>
                             <select id="qr-size-px" class="qr-select">
-                                <option value="512">512 × 512 px (HD)</option>
-                                <option value="1024">1024 × 1024 px (Print 4K)</option>
+                                <option value="1024">1024 × 1024 px</option>
+                                <option value="512">512 × 512 px</option>
                             </select>
                         </div>
                     </div>
 
-                    <!-- Live QR Canvas Preview -->
                     <div class="qr-preview-box">
-                        <canvas id="qr-output-canvas" width="512" height="512"></canvas>
+                        <canvas id="qr-output-canvas" width="1024" height="1024"></canvas>
                     </div>
 
-                    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-                        <button class="btn-primary" id="btn-download-qr">Download QR (.PNG)</button>
-                        <button class="btn-secondary" id="btn-share-qr">Share QR</button>
+                    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                        <button class="btn-primary bouncy-press" id="btn-save-qr-device" style="flex:1;">
+                            💾 Save QR to PIXORA/QR
+                        </button>
+                        <button class="btn-secondary bouncy-press" id="btn-share-qr">
+                            ⤴️ Share QR
+                        </button>
+                    </div>
+
+                    <!-- Saved File Confirmation & Location Banner -->
+                    <div id="qr-saved-confirmation" class="qr-saved-banner hidden">
+                        <div>
+                            <strong style="font-size:0.81rem;color:#34D399;display:block;">✓ QR Image Saved to Device Storage</strong>
+                            <span id="qr-saved-path-text" style="font-size:0.73rem;color:var(--text-main);word-break:break-all;">Pictures/PIXORA/QR/Pixora_QR.png</span>
+                        </div>
+                        <div style="display:flex;gap:8px;">
+                            <button class="btn-secondary btn-sm bouncy-press" id="btn-open-saved-qr">Open in Viewer</button>
+                            <button class="btn-primary btn-sm bouncy-press" id="btn-share-saved-qr">Share File</button>
+                        </div>
                     </div>
                 </div>
 
@@ -287,29 +298,29 @@ const PixoraQRToolkit = (() => {
                 <div id="qr-panel-scan" class="qr-card hidden">
                     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
                         <div>
-                            <h4 style="font-size:0.95rem;">Camera & Image QR Scanner</h4>
-                            <p style="font-size:0.75rem;color:var(--text-muted);">Point your camera at a QR code or scan from a saved screenshot.</p>
+                            <h4 style="font-size:0.93rem;">Camera & Image QR Scanner</h4>
+                            <p style="font-size:0.73rem;color:var(--text-muted);">Point camera at a QR code or scan from a saved screenshot</p>
                         </div>
-                        <div style="display:flex;gap:8px;">
-                            <button class="btn-primary btn-sm" id="btn-toggle-qr-camera">Start Camera</button>
-                            <button class="btn-secondary btn-sm" id="btn-scan-qr-image">Scan from Image</button>
+                        <div style="display:flex;gap:7px;">
+                            <button class="btn-primary btn-sm bouncy-press" id="btn-toggle-qr-camera">Start Camera</button>
+                            <button class="btn-secondary btn-sm bouncy-press" id="btn-scan-qr-image">From Image</button>
                         </div>
                     </div>
 
                     <div class="qr-camera-box">
                         <video id="qr-scanner-video" playsinline muted></video>
                         <div class="qr-scan-frame"></div>
-                        <span id="qr-camera-placeholder" style="position:absolute;font-size:0.8rem;color:var(--text-muted);text-align:center;padding:16px;">
-                            Tap "Start Camera" or "Scan from Image" above
+                        <span id="qr-camera-placeholder" style="position:absolute;font-size:0.79rem;color:var(--text-muted);text-align:center;padding:16px;">
+                            Tap "Start Camera" or "From Image" above
                         </span>
                     </div>
 
                     <div id="qr-scan-result-wrap" class="qr-result-box hidden">
-                        <span style="font-size:0.72rem;color:var(--secondary);font-weight:700;display:block;margin-bottom:4px;">SCANNED QR CONTENT:</span>
-                        <strong id="qr-scan-result-text" style="font-size:0.9rem;display:block;margin-bottom:10px;">-</strong>
+                        <span style="font-size:0.71rem;color:var(--secondary);font-weight:800;display:block;margin-bottom:4px;">SCANNED QR CONTENT:</span>
+                        <strong id="qr-scan-result-text" style="font-size:0.88rem;display:block;margin-bottom:10px;">-</strong>
                         <div style="display:flex;gap:8px;">
-                            <button class="btn-primary btn-sm" id="btn-copy-qr-result">Copy Text</button>
-                            <button class="btn-secondary btn-sm hidden" id="btn-open-qr-url">Open Link &rarr;</button>
+                            <button class="btn-primary btn-sm bouncy-press" id="btn-copy-qr-result">Copy Text</button>
+                            <button class="btn-secondary btn-sm bouncy-press hidden" id="btn-open-qr-url">Open Link &rarr;</button>
                         </div>
                     </div>
                 </div>
@@ -347,7 +358,7 @@ const PixoraQRToolkit = (() => {
         if (!canvas) return;
         const payload = buildPayloadString();
         const fgColor = document.getElementById('qr-fg-color')?.value || '#0B1020';
-        const sizePx = parseInt(document.getElementById('qr-size-px')?.value || '512', 10);
+        const sizePx = parseInt(document.getElementById('qr-size-px')?.value || '1024', 10);
 
         if (window.QRious) {
             new window.QRious({
@@ -357,10 +368,9 @@ const PixoraQRToolkit = (() => {
                 foreground: fgColor,
                 background: '#FFFFFF',
                 level: 'H',
-                padding: 24
+                padding: 36
             });
         } else {
-            // Offline deterministic matrix fallback if QRious is not yet loaded
             drawFallbackMatrix(canvas, payload, fgColor, sizePx);
         }
     }
@@ -374,8 +384,8 @@ const PixoraQRToolkit = (() => {
         ctx.fillStyle = color;
 
         const grid = 21;
-        const cell = Math.floor((size - 48) / grid);
-        const start = 24;
+        const cell = Math.floor((size - 64) / grid);
+        const start = 32;
 
         const drawFinder = (gx, gy) => {
             ctx.fillRect(start + gx * cell, start + gy * cell, 7 * cell, 7 * cell);
@@ -401,6 +411,76 @@ const PixoraQRToolkit = (() => {
     }
 
     /* ======================================================================
+       SAVE QR CODE DIRECTLY TO DEVICE STORAGE (Pictures/PIXORA/QR)
+       ====================================================================== */
+    async function saveQrToDeviceStorage(shareAfterSave = false) {
+        const canvas = document.getElementById('qr-output-canvas');
+        const btnSave = document.getElementById('btn-save-qr-device');
+        if (!canvas) return;
+
+        renderQRCode();
+
+        const fmt = (document.getElementById('qr-format-select')?.value || 'png').toLowerCase();
+        const mimeMap = {
+            png: 'image/png',
+            jpg: 'image/jpeg',
+            webp: 'image/webp'
+        };
+        const mime = mimeMap[fmt] || 'image/png';
+        const fileName = `PIXORA_QR_${Date.now()}.${fmt}`;
+        const dataUrl = canvas.toDataURL(mime, 0.96);
+
+        if (btnSave) {
+            btnSave.disabled = true;
+            btnSave.textContent = '⏳ Saving to PIXORA/QR...';
+        }
+
+        try {
+            const res = await window.PixoraMediaBridge.saveImageToPixoraFolder({
+                base64Data: dataUrl,
+                fileName: fileName,
+                mimeType: mime,
+                subFolder: 'PIXORA/QR',
+                width: canvas.width,
+                height: canvas.height
+            });
+
+            lastSavedQrRecord = {
+                ...res,
+                fileName: fileName,
+                mimeType: mime
+            };
+
+            const banner = document.getElementById('qr-saved-confirmation');
+            const pathTxt = document.getElementById('qr-saved-path-text');
+            if (banner && pathTxt) {
+                pathTxt.textContent = `Location: ${res.displayPath}`;
+                banner.classList.remove('hidden');
+            }
+
+            notify(`Saved to ${res.displayPath}`);
+
+            if (shareAfterSave) {
+                canvas.toBlob(async (blob) => {
+                    await window.PixoraMediaBridge.shareSavedFile({
+                        contentUri: res.contentUri,
+                        fileName: fileName,
+                        mimeType: mime,
+                        blob: blob
+                    });
+                }, mime, 0.96);
+            }
+        } catch (err) {
+            notify(`Save Error: ${err.message || 'Check storage permission'}`);
+        } finally {
+            if (btnSave) {
+                btnSave.disabled = false;
+                btnSave.textContent = '💾 Save QR to PIXORA/QR';
+            }
+        }
+    }
+
+    /* ======================================================================
        LIVE CAMERA & IMAGE QR SCANNER
        ====================================================================== */
     async function startCameraScanner() {
@@ -415,7 +495,7 @@ const PixoraQRToolkit = (() => {
         }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            notify('Camera access requires HTTPS or Android APK permission');
+            notify('Camera access unavailable');
             return;
         }
 
@@ -426,7 +506,7 @@ const PixoraQRToolkit = (() => {
             });
             video.srcObject = cameraStream;
             await video.play();
-            if (placeholder) placeholder.classList.add('hidden');
+            placeholder?.classList.add('hidden');
             if (btnCam) btnCam.textContent = 'Stop Camera';
 
             const tempCanvas = document.createElement('canvas');
@@ -443,8 +523,8 @@ const PixoraQRToolkit = (() => {
                     showScannedResult(code);
                     stopCameraScanner();
                 }
-            }, 350);
-        } catch (err) {
+            }, 320);
+        } catch {
             notify('Camera permission denied or camera unavailable');
         }
     }
@@ -460,14 +540,12 @@ const PixoraQRToolkit = (() => {
         }
         const video = document.getElementById('qr-scanner-video');
         if (video) video.srcObject = null;
-        const placeholder = document.getElementById('qr-camera-placeholder');
-        if (placeholder) placeholder.classList.remove('hidden');
+        document.getElementById('qr-camera-placeholder')?.classList.remove('hidden');
         const btnCam = document.getElementById('btn-toggle-qr-camera');
         if (btnCam) btnCam.textContent = 'Start Camera';
     }
 
     async function decodeCanvasQR(canvas, ctx) {
-        // 1. Try Native Android Chrome BarcodeDetector API first
         if ('BarcodeDetector' in window) {
             try {
                 const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
@@ -477,7 +555,6 @@ const PixoraQRToolkit = (() => {
                 }
             } catch {}
         }
-        // 2. Fallback to jsQR library
         if (window.jsQR) {
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const found = window.jsQR(imgData.data, imgData.width, imgData.height);
@@ -503,7 +580,7 @@ const PixoraQRToolkit = (() => {
             if (code) {
                 showScannedResult(code);
             } else {
-                notify('No valid QR code detected in that image');
+                notify('No valid QR code found in image');
             }
         };
         img.src = url;
@@ -522,13 +599,12 @@ const PixoraQRToolkit = (() => {
             openBtn.classList.toggle('hidden', !isUrl);
             openBtn.onclick = () => window.open(text, '_blank');
         }
-        notify('QR Code Scanned Successfully!');
+        notify('QR Code Scanned!');
     }
 
     function bindQREvents() {
         document.getElementById('btn-close-qr-modal')?.addEventListener('click', close);
 
-        // Top Switcher (Generate vs Scan)
         document.querySelectorAll('[data-qrtab]').forEach(btn => {
             btn.addEventListener('click', () => {
                 document.querySelectorAll('[data-qrtab]').forEach(b => b.classList.remove('active'));
@@ -540,7 +616,6 @@ const PixoraQRToolkit = (() => {
             });
         });
 
-        // QR Type Chips (URL, Text, Wi-Fi)
         document.querySelectorAll('#qr-type-chips .qr-chip').forEach(chip => {
             chip.addEventListener('click', () => {
                 document.querySelectorAll('#qr-type-chips .qr-chip').forEach(c => c.classList.remove('active'));
@@ -565,41 +640,39 @@ const PixoraQRToolkit = (() => {
             });
         });
 
-        ['qr-text-value', 'qr-wifi-ssid', 'qr-wifi-pass', 'qr-wifi-enc', 'qr-fg-color', 'qr-size-px'].forEach(id => {
+        ['qr-text-value', 'qr-wifi-ssid', 'qr-wifi-pass', 'qr-wifi-enc', 'qr-fg-color', 'qr-size-px', 'qr-format-select'].forEach(id => {
             document.getElementById(id)?.addEventListener('input', renderQRCode);
             document.getElementById(id)?.addEventListener('change', renderQRCode);
         });
 
-        // Download QR PNG
-        document.getElementById('btn-download-qr')?.addEventListener('click', () => {
-            const canvas = document.getElementById('qr-output-canvas');
-            if (!canvas) return;
-            const a = document.createElement('a');
-            a.href = canvas.toDataURL('image/png');
-            a.download = `Pixora_QR_${Date.now()}.png`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            notify('Downloaded QR Code PNG!');
+        // Native Offline Save to Pictures/PIXORA/QR
+        document.getElementById('btn-save-qr-device')?.addEventListener('click', () => {
+            saveQrToDeviceStorage(false);
         });
 
-        // Share QR
+        // Save & Share QR
         document.getElementById('btn-share-qr')?.addEventListener('click', () => {
-            const canvas = document.getElementById('qr-output-canvas');
-            if (!canvas) return;
-            canvas.toBlob(async (blob) => {
-                if (blob && navigator.share) {
-                    try {
-                        const file = new File([blob], 'Pixora_QR.png', { type: 'image/png' });
-                        await navigator.share({ title: 'Pixora QR Code', files: [file] });
-                        return;
-                    } catch {}
-                }
-                document.getElementById('btn-download-qr')?.click();
-            }, 'image/png');
+            saveQrToDeviceStorage(true);
         });
 
-        // Scanner Controls
+        document.getElementById('btn-open-saved-qr')?.addEventListener('click', () => {
+            if (!lastSavedQrRecord) return;
+            window.PixoraMediaBridge.openSavedFile({
+                contentUri: lastSavedQrRecord.contentUri,
+                mimeType: lastSavedQrRecord.mimeType,
+                item: lastSavedQrRecord.item
+            });
+        });
+
+        document.getElementById('btn-share-saved-qr')?.addEventListener('click', () => {
+            if (!lastSavedQrRecord) return;
+            window.PixoraMediaBridge.shareSavedFile({
+                contentUri: lastSavedQrRecord.contentUri,
+                fileName: lastSavedQrRecord.fileName,
+                mimeType: lastSavedQrRecord.mimeType
+            });
+        });
+
         document.getElementById('btn-toggle-qr-camera')?.addEventListener('click', startCameraScanner);
         document.getElementById('btn-scan-qr-image')?.addEventListener('click', () => {
             const inp = document.getElementById('qr-input-image-scan');
@@ -631,6 +704,7 @@ const PixoraQRToolkit = (() => {
         }, true);
     });
 
-    return { open, close };
+    const api = { open, close };
+    window.PixoraQRToolkit = api;
+    return api;
 })();
-window.PixoraQRToolkit = PixoraQRToolkit;
