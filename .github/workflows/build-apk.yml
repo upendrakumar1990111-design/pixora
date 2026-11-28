@@ -23,7 +23,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Organize All Files & Offline Libraries into web/
+      - name: Organize Web Folder Structure Automatically
         run: |
           mkdir -p web/css web/js/libs web/assets/icons
           [ -f index.html ] && cp index.html web/
