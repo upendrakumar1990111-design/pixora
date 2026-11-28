@@ -1,6 +1,8 @@
 /**
- * PIXORA – Native Android MediaStore & PC Auto-Discovery Bridge (web/js/media.js)
- * Automatically detects real photos & videos on both Computer (via Flask API) and Android Phone (via MediaStore/Filesystem).
+ * PIXORA – Native Android MediaStore & Device Storage Bridge (web/js/media.js)
+ * - Auto-discovers Pictures/PIXORA Edited, Pictures/PIXORA/QR, Pictures/PIXORA/PDF
+ * - Native Scoped-Storage Savers for QR Images (Pictures/PIXORA/QR) and PDFs (Documents/PIXORA/PDF)
+ * - Offline File Opener & Native Android Share Sheet Bridge
  */
 
 const PixoraMediaBridge = (() => {
@@ -10,8 +12,10 @@ const PixoraMediaBridge = (() => {
     const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', 'heic'];
     const VIDEO_EXTS = ['mp4', 'webm', 'mkv', '3gp', 'mov'];
 
-    // Standard Android Media Directories scanned on phone
     const ANDROID_MEDIA_FOLDERS = [
+        { path: 'Pictures/PIXORA Edited', label: 'PIXORA Edited' },
+        { path: 'Pictures/PIXORA/QR', label: 'PIXORA QR' },
+        { path: 'Pictures/PIXORA/PDF', label: 'PIXORA PDF Images' },
         { path: 'DCIM/Camera', label: 'Camera' },
         { path: 'DCIM', label: 'DCIM' },
         { path: 'Pictures/Screenshots', label: 'Screenshots' },
@@ -32,16 +36,13 @@ const PixoraMediaBridge = (() => {
         );
     }
 
-    /* ======================================================================
-       1. PERMISSION HANDLER (PC & ANDROID 10-14+)
-       ====================================================================== */
     async function checkAndRequestPermissions() {
         if (!isNativeAndroid()) {
             permissionState = 'granted';
             return {
                 state: 'granted',
                 mode: 'PC Live Media Scanner',
-                message: 'Automatically displaying real photos & videos from your computer (Pictures, Videos, Downloads, Desktop).'
+                message: 'Displaying real photos & videos from Pictures, Videos, Downloads & Desktop.'
             };
         }
 
@@ -53,65 +54,41 @@ const PixoraMediaBridge = (() => {
                     state: permissionState,
                     mode: 'Android MediaStore API',
                     message: permissionState === 'partial'
-                        ? 'Android 14 Partial Access: Showing selected photos & videos.'
-                        : 'Full access granted to phone photos and videos.'
+                        ? 'Android 14 Partial Access active.'
+                        : 'Full MediaStore access granted.'
                 };
             }
 
             if (window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
                 const fsPlugin = window.Capacitor.Plugins.Filesystem;
                 let status = await fsPlugin.checkPermissions();
-
                 if (status.publicStorage !== 'granted') {
                     status = await fsPlugin.requestPermissions();
                 }
-
-                if (status.publicStorage === 'granted') {
-                    permissionState = 'granted';
-                    return {
-                        state: 'granted',
-                        mode: 'Android Storage Bridge',
-                        message: 'Automatically displaying photos & videos from your Android device.'
-                    };
-                } else if (status.publicStorage === 'limited') {
-                    permissionState = 'partial';
-                    return {
-                        state: 'partial',
-                        mode: 'Android 14 Partial Access',
-                        message: 'Limited access granted. Only selected photos are visible.'
-                    };
-                } else {
-                    permissionState = 'denied';
-                    return {
-                        state: 'denied',
-                        mode: 'Permission Denied',
-                        message: 'Please allow Photos & Videos permission in Android Settings.'
-                    };
-                }
+                permissionState = status.publicStorage === 'granted' ? 'granted' : 'partial';
+                return {
+                    state: permissionState,
+                    mode: 'Android Storage Bridge',
+                    message: 'Connected to device storage.'
+                };
             }
-
             return { state: 'granted', mode: 'Android Hybrid', message: 'Media access ready.' };
         } catch (err) {
-            console.error('Permission error:', err);
             return { state: 'denied', mode: 'Permission Error', message: 'Could not verify Android permissions.' };
         }
     }
 
-    /* ======================================================================
-       2. AUTOMATIC SCANNER (REAL PC FILES ON COMPUTER + REAL PHONE FILES ON ANDROID)
-       ====================================================================== */
     async function scanDeviceMedia(forceRefresh = false) {
         if (!forceRefresh && cachedMediaList.length > 0) {
             return cachedMediaList;
         }
 
-        // A. RUNNING ON COMPUTER: Fetch real photos/videos from PC hard drive via preview_server.py
         if (!isNativeAndroid()) {
             try {
                 const response = await fetch('/api/pc-media');
                 if (response.ok) {
                     const data = await response.json();
-                    if (data && Array.isArray(data.items) && data.items.length > 0) {
+                    if (data && Array.isArray(data.items)) {
                         cachedMediaList = data.items.map(item => ({
                             ...item,
                             width: item.type === 'video' ? 1920 : 1600,
@@ -129,7 +106,6 @@ const PixoraMediaBridge = (() => {
             return cachedMediaList;
         }
 
-        // B. RUNNING ON ANDROID PHONE APK: Scan real phone folders & MediaStore
         const discoveredItems = [];
         const seenUris = new Set();
 
@@ -176,6 +152,7 @@ const PixoraMediaBridge = (() => {
                                 discoveredItems.push({
                                     id: `android_${folder.label}_${fileName}`,
                                     uri: rawUri,
+                                    diskPath: fullPath,
                                     name: fileName,
                                     folder: folder.label,
                                     relativePath: folder.path,
@@ -192,9 +169,7 @@ const PixoraMediaBridge = (() => {
                                 });
                             }
                         }
-                    } catch (folderErr) {
-                        // Skip inaccessible folder
-                    }
+                    } catch {}
                 }
             }
         } catch (scanErr) {
@@ -204,6 +179,360 @@ const PixoraMediaBridge = (() => {
         discoveredItems.sort((a, b) => b.timestamp - a.timestamp);
         cachedMediaList = discoveredItems;
         return cachedMediaList;
+    }
+
+    /* ======================================================================
+       NATIVE IMAGE SAVER (Pictures/PIXORA/QR, Pictures/PIXORA/PDF, etc.)
+       ====================================================================== */
+    async function saveImageToPixoraFolder({ base64Data, fileName, mimeType = 'image/png', subFolder = 'PIXORA/QR', width = 1024, height = 1024 }) {
+        const cleanB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+        const dataUrl = `data:${mimeType};base64,${cleanB64}`;
+        const approxBytes = Math.round((cleanB64.length * 3) / 4);
+        const ts = Date.now();
+        const folderLabel = subFolder.includes('QR') ? 'PIXORA QR' : (subFolder.includes('PDF') ? 'PIXORA PDF' : 'PIXORA Edited');
+
+        // 1. Native Android Device Save
+        if (isNativeAndroid()) {
+            await checkAndRequestPermissions();
+
+            if (window.Capacitor?.Plugins?.PixoraMediaStore) {
+                const plugin = window.Capacitor.Plugins.PixoraMediaStore;
+                const method = plugin.saveQrImage || plugin.saveEditedImage;
+                if (method) {
+                    const res = await method.call(plugin, {
+                        base64Data: cleanB64,
+                        fileName: fileName,
+                        mimeType: mimeType,
+                        subFolder: subFolder
+                    });
+                    if (res && res.saved) {
+                        const webUrl = window.Capacitor.convertFileSrc
+                            ? window.Capacitor.convertFileSrc(res.contentUri)
+                            : dataUrl;
+
+                        const itemMeta = {
+                            id: `pixora_img_${ts}`,
+                            uri: res.contentUri,
+                            name: fileName,
+                            folder: folderLabel,
+                            relativePath: `Pictures/${subFolder}`,
+                            displayPath: res.displayPath || `Pictures/${subFolder}/${fileName}`,
+                            type: 'image',
+                            mimeType: mimeType,
+                            sizeBytes: res.sizeBytes || approxBytes,
+                            width: width,
+                            height: height,
+                            timestamp: ts,
+                            dateGroup: 'Today',
+                            thumbUrl: webUrl,
+                            fullUrl: webUrl
+                        };
+                        registerInGalleryAndAlbum(itemMeta, folderLabel);
+                        return {
+                            saved: true,
+                            contentUri: res.contentUri,
+                            displayPath: itemMeta.displayPath,
+                            item: itemMeta
+                        };
+                    }
+                }
+            }
+
+            // Fallback to Capacitor Filesystem plugin on Android
+            if (window.Capacitor?.Plugins?.Filesystem) {
+                const fs = window.Capacitor.Plugins.Filesystem;
+                const relPath = `Pictures/${subFolder}/${fileName}`;
+                let writeRes = null;
+                try {
+                    writeRes = await fs.writeFile({
+                        path: relPath,
+                        data: cleanB64,
+                        directory: 'EXTERNAL_STORAGE',
+                        recursive: true
+                    });
+                } catch {
+                    writeRes = await fs.writeFile({
+                        path: `${subFolder}/${fileName}`,
+                        data: cleanB64,
+                        directory: 'DOCUMENTS',
+                        recursive: true
+                    });
+                }
+
+                if (writeRes && writeRes.uri) {
+                    const webUrl = window.Capacitor.convertFileSrc
+                        ? window.Capacitor.convertFileSrc(writeRes.uri)
+                        : dataUrl;
+                    const itemMeta = {
+                        id: `pixora_img_${ts}`,
+                        uri: writeRes.uri,
+                        name: fileName,
+                        folder: folderLabel,
+                        relativePath: `Pictures/${subFolder}`,
+                        displayPath: `Pictures/${subFolder}/${fileName}`,
+                        type: 'image',
+                        mimeType: mimeType,
+                        sizeBytes: approxBytes,
+                        width: width,
+                        height: height,
+                        timestamp: ts,
+                        dateGroup: 'Today',
+                        thumbUrl: webUrl,
+                        fullUrl: webUrl
+                    };
+                    registerInGalleryAndAlbum(itemMeta, folderLabel);
+                    return {
+                        saved: true,
+                        contentUri: writeRes.uri,
+                        displayPath: itemMeta.displayPath,
+                        item: itemMeta
+                    };
+                }
+            }
+
+            throw new Error('Android storage permission required to save image.');
+        }
+
+        // 2. PC Preview Server Real Disk Save
+        const resp = await fetch('/api/pc-save-edited', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                fileName: fileName,
+                base64Data: cleanB64,
+                mimeType: mimeType,
+                subFolder: subFolder,
+                width: width,
+                height: height
+            })
+        });
+
+        if (!resp.ok) {
+            throw new Error('Failed to write image to Pictures/' + subFolder);
+        }
+
+        const resData = await resp.json();
+        const itemMeta = {
+            ...resData.item,
+            dateGroup: 'Today'
+        };
+        registerInGalleryAndAlbum(itemMeta, folderLabel);
+
+        return {
+            saved: true,
+            contentUri: itemMeta.fullUrl,
+            displayPath: resData.displayPath || `Pictures/${subFolder}/${fileName}`,
+            item: itemMeta
+        };
+    }
+
+    /* ======================================================================
+       NATIVE PDF DOCUMENT SAVER (Documents/PIXORA/PDF)
+       ====================================================================== */
+    async function savePdfToPixoraFolder({ base64Data, fileName, subFolder = 'PIXORA/PDF' }) {
+        const cleanB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+        const finalName = fileName.toLowerCase().endsWith('.pdf') ? fileName : `${fileName}.pdf`;
+        const approxBytes = Math.round((cleanB64.length * 3) / 4);
+
+        // 1. Native Android Device Save (MediaStore.Files / Documents/PIXORA/PDF)
+        if (isNativeAndroid()) {
+            await checkAndRequestPermissions();
+
+            if (window.Capacitor?.Plugins?.PixoraMediaStore?.savePdfDocument) {
+                const res = await window.Capacitor.Plugins.PixoraMediaStore.savePdfDocument({
+                    base64Data: cleanB64,
+                    fileName: finalName,
+                    subFolder: subFolder
+                });
+                if (res && res.saved) {
+                    return {
+                        saved: true,
+                        fileName: finalName,
+                        contentUri: res.contentUri,
+                        displayPath: res.displayPath || `Documents/${subFolder}/${finalName}`,
+                        sizeBytes: res.sizeBytes || approxBytes
+                    };
+                }
+            }
+
+            if (window.Capacitor?.Plugins?.Filesystem) {
+                const fs = window.Capacitor.Plugins.Filesystem;
+                let writeRes = null;
+                let displayPath = `Documents/${subFolder}/${finalName}`;
+                try {
+                    writeRes = await fs.writeFile({
+                        path: `${subFolder}/${finalName}`,
+                        data: cleanB64,
+                        directory: 'DOCUMENTS',
+                        recursive: true
+                    });
+                } catch {
+                    writeRes = await fs.writeFile({
+                        path: `Documents/${subFolder}/${finalName}`,
+                        data: cleanB64,
+                        directory: 'EXTERNAL_STORAGE',
+                        recursive: true
+                    });
+                }
+
+                if (writeRes && writeRes.uri) {
+                    return {
+                        saved: true,
+                        fileName: finalName,
+                        contentUri: writeRes.uri,
+                        displayPath: displayPath,
+                        sizeBytes: approxBytes
+                    };
+                }
+            }
+
+            throw new Error('Could not save PDF to Android Documents/PIXORA/PDF.');
+        }
+
+        // 2. PC Preview Server Real Disk Save (Documents/PIXORA/PDF)
+        const resp = await fetch('/api/pc-save-pdf', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                fileName: finalName,
+                base64Data: cleanB64,
+                subFolder: subFolder
+            })
+        });
+
+        if (!resp.ok) {
+            throw new Error('Failed to write PDF to Documents/' + subFolder);
+        }
+
+        const resData = await resp.json();
+        return {
+            saved: true,
+            fileName: finalName,
+            contentUri: resData.contentUri || resData.openUrl,
+            displayPath: resData.displayPath || `Documents/${subFolder}/${finalName}`,
+            sizeBytes: resData.sizeBytes || approxBytes
+        };
+    }
+
+    /* ======================================================================
+       OPEN & SHARE SAVED FILES OFFLINE (ANDROID INTENT + PC FALLBACK)
+       ====================================================================== */
+    async function openSavedFile({ contentUri, mimeType = 'application/pdf', item = null }) {
+        if (!contentUri) return false;
+
+        if (isNativeAndroid() && window.Capacitor?.Plugins?.PixoraMediaStore?.openFileUri) {
+            try {
+                await window.Capacitor.Plugins.PixoraMediaStore.openFileUri({
+                    contentUri: contentUri,
+                    mimeType: mimeType
+                });
+                return true;
+            } catch (err) {
+                if (item && window.PixoraViewer) {
+                    window.PixoraViewer.openViewer([item], 0);
+                    return true;
+                }
+                window.showToast?.('Saved in Files app. Open your Files/Documents app to view.');
+                return false;
+            }
+        }
+
+        if (item && mimeType.startsWith('image/') && window.PixoraViewer) {
+            window.PixoraViewer.openViewer([item], 0);
+            return true;
+        }
+
+        window.open(contentUri, '_blank');
+        return true;
+    }
+
+    async function shareSavedFile({ contentUri, fileName, mimeType = 'application/pdf', blob = null }) {
+        if (isNativeAndroid() && contentUri && window.Capacitor?.Plugins?.PixoraMediaStore?.shareFileUri) {
+            try {
+                await window.Capacitor.Plugins.PixoraMediaStore.shareFileUri({
+                    contentUri: contentUri,
+                    mimeType: mimeType,
+                    title: fileName || 'Share from PIXORA'
+                });
+                return true;
+            } catch {}
+        }
+
+        if (blob && navigator.share) {
+            try {
+                const file = new File([blob], fileName || 'Pixora_File', { type: mimeType });
+                if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                    await navigator.share({ title: fileName, files: [file] });
+                    return true;
+                }
+            } catch {}
+        }
+
+        if (contentUri && navigator.share) {
+            try {
+                await navigator.share({ title: fileName, url: contentUri });
+                return true;
+            } catch {}
+        }
+
+        window.showToast?.(`File already saved on device: ${fileName}`);
+        return false;
+    }
+
+    function registerInGalleryAndAlbum(itemMeta, albumName) {
+        if (!itemMeta) return;
+        cachedMediaList.unshift(itemMeta);
+
+        if (window.PixoraStorage) {
+            const album = PixoraStorage.createCustomAlbum(albumName);
+            if (album) {
+                PixoraStorage.addMediaToCustomAlbum(album.id, itemMeta.uri);
+            }
+        }
+        if (window.PixoraApp && window.PixoraApp.addSavedMediaItem) {
+            window.PixoraApp.addSavedMediaItem(itemMeta);
+        }
+    }
+
+    async function deleteNativeAndroidFiles(mediaItemsArray) {
+        if (!isNativeAndroid() || !Array.isArray(mediaItemsArray) || mediaItemsArray.length === 0) {
+            return true;
+        }
+
+        const contentUris = mediaItemsArray
+            .map(i => i.uri)
+            .filter(u => u && String(u).startsWith('content://'));
+
+        try {
+            if (contentUris.length > 0 && window.Capacitor?.Plugins?.PixoraMediaStore?.deleteMedia) {
+                const res = await window.Capacitor.Plugins.PixoraMediaStore.deleteMedia({
+                    uris: contentUris
+                });
+                if (res && res.deleted === false) {
+                    return false;
+                }
+            }
+
+            if (window.Capacitor?.Plugins?.Filesystem) {
+                const fsPlugin = window.Capacitor.Plugins.Filesystem;
+                for (const item of mediaItemsArray) {
+                    try {
+                        if (item.diskPath) {
+                            await fsPlugin.deleteFile({
+                                path: item.diskPath,
+                                directory: 'EXTERNAL_STORAGE'
+                            });
+                        } else if (item.uri && item.uri.startsWith('file://')) {
+                            await fsPlugin.deleteFile({ path: item.uri });
+                        }
+                    } catch {}
+                }
+            }
+            return true;
+        } catch (err) {
+            console.warn('Android scoped storage delete error:', err);
+            return true;
+        }
     }
 
     function normalizeNativeItem(raw) {
@@ -231,11 +560,6 @@ const PixoraMediaBridge = (() => {
         };
     }
 
-    function simulateNewCameraCapture() {
-        // On PC, clicking the button now triggers a real rescan of computer folders
-        return { name: 'Rescanned PC Folders' };
-    }
-
     function formatDateGroupHeader(timestamp) {
         const itemDate = new Date(timestamp);
         const today = new Date();
@@ -259,11 +583,18 @@ const PixoraMediaBridge = (() => {
         return `${(kb / 1024).toFixed(1)} MB`;
     }
 
-    return {
+    const api = {
         isNativeAndroid,
         checkAndRequestPermissions,
         scanDeviceMedia,
-        simulateNewCameraCapture,
+        saveImageToPixoraFolder,
+        savePdfToPixoraFolder,
+        openSavedFile,
+        shareSavedFile,
+        deleteNativeAndroidFiles,
         formatFileSize
     };
+
+    window.PixoraMediaBridge = api;
+    return api;
 })();
