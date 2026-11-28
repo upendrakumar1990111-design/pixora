@@ -1,49 +1,8 @@
 {
-  "id": "/",
   "name": "PIXORA – Gallery & Media Toolkit",
   "short_name": "Pixora",
-  "description": "Your Media. Your Tools. Your Privacy. Mobile Gallery, Image Converter & PDF Toolkit.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "index.html",
   "display": "standalone",
-  "orientation": "portrait-primary",
   "background_color": "#0B1020",
-  "theme_color": "#0B1020",
-  "categories": ["photo", "utilities", "productivity"],
-  "icons": [
-    {
-      "src": "/static/icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/static/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/static/icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Open Media Gallery",
-      "short_name": "Gallery",
-      "description": "Browse photos and videos",
-      "url": "/?view=view-gallery",
-      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Media & PDF Tools",
-      "short_name": "Tools",
-      "description": "Convert images and edit PDFs",
-      "url": "/?view=view-tools",
-      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
-    }
-  ]
+  "theme_color": "#0B1020"
 }
