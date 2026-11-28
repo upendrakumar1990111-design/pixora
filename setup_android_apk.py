@@ -2,7 +2,6 @@ import os
 import socket
 
 def get_local_wifi_ip():
-    """Finds the computer's local Wi-Fi / Hotspot IPv4 address for phone connection."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(('8.8.8.8', 80))
@@ -14,100 +13,29 @@ def get_local_wifi_ip():
     return ip
 
 
-def create_github_cloud_apk_workflow():
-    """
-    Creates a GitHub Actions workflow so the user can build a real Android .APK
-    in the cloud for FREE without installing 10GB Android Studio on their PC.
-    """
-    wf_dir = os.path.join('.github', 'workflows')
-    os.makedirs(wf_dir, exist_ok=True)
-    wf_path = os.path.join(wf_dir, 'build-apk.yml')
-
-    yml_content = """name: Build PIXORA Android APK
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-jobs:
-  build_apk:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Pixora Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Setup Java JDK 17 for Android
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Capacitor Dependencies
-        run: |
-          npm install
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
-          npx cap sync android
-
-      - name: Inject Android MediaStore Permissions & Native Bridge
-        run: python3 setup_android_apk.py --patch-android
-
-      - name: Build Debug APK with Gradle
-        working-directory: ./android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload Ready-to-Install PIXORA APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: PIXORA-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-"""
-    with open(wf_path, 'w', encoding='utf-8') as f:
-        f.write(yml_content)
-    print("  [✓] Created Free Cloud APK Builder: .github/workflows/build-apk.yml")
-
-
 def patch_android_native_files():
-    """
-    If the 'android/' folder exists, injects Android 10-14 Media permissions
-    and the native Java MediaStore auto-scanner plugin.
-    """
     manifest_path = os.path.join('android', 'app', 'src', 'main', 'AndroidManifest.xml')
     if not os.path.exists(manifest_path):
         return False
 
-    # 1. Patch AndroidManifest.xml with MediaStore Permissions
     with open(manifest_path, 'r', encoding='utf-8') as f:
         manifest = f.read()
 
     permissions_block = """
-    <!-- PIXORA MediaStore Permissions (Android 10 to Android 14+) -->
+    <!-- PIXORA MediaStore & Scoped Storage Permissions (Android 9 to 14+) -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.CAMERA" />
 """
     if 'READ_MEDIA_IMAGES' not in manifest:
         manifest = manifest.replace('</manifest>', permissions_block + '\n</manifest>')
         with open(manifest_path, 'w', encoding='utf-8') as f:
             f.write(manifest)
-        print("  [✓] Added Android 13/14 Photo & Video permissions to AndroidManifest.xml")
 
-    # 2. Create Native Java MediaStore Plugin
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'com', 'pixora', 'gallery')
     os.makedirs(java_dir, exist_ok=True)
 
@@ -115,11 +43,21 @@ def patch_android_native_files():
     plugin_code = """package com.pixora.gallery;
 
 import android.Manifest;
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.Intent;
 import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.provider.MediaStore;
+import android.util.Base64;
+
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -130,6 +68,12 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 @CapacitorPlugin(
     name = "PixoraMediaStore",
@@ -144,12 +88,16 @@ import com.getcapacitor.annotation.PermissionCallback;
         @Permission(
             alias = "storageLegacy",
             strings = {
-                Manifest.permission.READ_EXTERNAL_STORAGE
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
             }
         )
     }
 )
 public class PixoraMediaStorePlugin extends Plugin {
+
+    private static final int DELETE_REQUEST_CODE = 9041;
+    private PluginCall savedDeleteCall = null;
 
     @PluginMethod
     public void requestPermissions(PluginCall call) {
@@ -177,7 +125,7 @@ public class PixoraMediaStorePlugin extends Plugin {
 
     @PluginMethod
     public void getMedia(PluginCall call) {
-        int limit = call.getInt("limit", 400);
+        int limit = call.getInt("limit", 450);
         JSArray items = new JSArray();
 
         queryUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image", items, limit);
@@ -186,6 +134,340 @@ public class PixoraMediaStorePlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("items", items);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void saveEditedImage(PluginCall call) {
+        String base64Data = call.getString("base64Data");
+        String fileName = call.getString("fileName", "PIXORA_" + System.currentTimeMillis() + ".jpg");
+        String mimeType = call.getString("mimeType", "image/jpeg");
+        String subFolder = call.getString("subFolder", "PIXORA Edited");
+        saveImageToPicturesFolder(call, base64Data, fileName, mimeType, subFolder);
+    }
+
+    @PluginMethod
+    public void saveQrImage(PluginCall call) {
+        String base64Data = call.getString("base64Data");
+        String fileName = call.getString("fileName", "PIXORA_QR_" + System.currentTimeMillis() + ".png");
+        String mimeType = call.getString("mimeType", "image/png");
+        String subFolder = call.getString("subFolder", "PIXORA/QR");
+        saveImageToPicturesFolder(call, base64Data, fileName, mimeType, subFolder);
+    }
+
+    private void saveImageToPicturesFolder(PluginCall call, String base64Data, String fileName, String mimeType, String subFolder) {
+        if (base64Data == null || base64Data.isEmpty()) {
+            call.reject("Missing image data");
+            return;
+        }
+
+        try {
+            if (base64Data.contains(",")) {
+                base64Data = base64Data.substring(base64Data.indexOf(",") + 1);
+            }
+            byte[] imageBytes = Base64.decode(base64Data, Base64.DEFAULT);
+            ContentResolver resolver = getContext().getContentResolver();
+            String relativeDir = Environment.DIRECTORY_PICTURES + "/" + subFolder;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Images.Media.MIME_TYPE, mimeType);
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, relativeDir);
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+
+                Uri itemUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (itemUri == null) {
+                    call.reject("Failed to create MediaStore image entry");
+                    return;
+                }
+
+                try (OutputStream os = resolver.openOutputStream(itemUri)) {
+                    if (os == null) {
+                        call.reject("Failed to open image output stream");
+                        return;
+                    }
+                    os.write(imageBytes);
+                    os.flush();
+                }
+
+                values.clear();
+                values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                resolver.update(itemUri, values, null, null);
+
+                JSObject ret = new JSObject();
+                ret.put("saved", true);
+                ret.put("contentUri", itemUri.toString());
+                ret.put("folder", subFolder);
+                ret.put("relativePath", "Pictures/" + subFolder);
+                ret.put("displayPath", "Pictures/" + subFolder + "/" + fileName);
+                ret.put("sizeBytes", imageBytes.length);
+                call.resolve(ret);
+            } else {
+                File picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+                File targetDir = new File(picturesDir, subFolder);
+                if (!targetDir.exists() && !targetDir.mkdirs()) {
+                    call.reject("Could not create folder: Pictures/" + subFolder);
+                    return;
+                }
+
+                File outFile = new File(targetDir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(imageBytes);
+                    fos.flush();
+                }
+
+                MediaScannerConnection.scanFile(
+                    getContext(),
+                    new String[]{ outFile.getAbsolutePath() },
+                    new String[]{ mimeType },
+                    null
+                );
+
+                Uri fileUri = getShareableUriForFile(outFile);
+                JSObject ret = new JSObject();
+                ret.put("saved", true);
+                ret.put("contentUri", fileUri.toString());
+                ret.put("folder", subFolder);
+                ret.put("relativePath", "Pictures/" + subFolder);
+                ret.put("displayPath", "Pictures/" + subFolder + "/" + fileName);
+                ret.put("sizeBytes", imageBytes.length);
+                call.resolve(ret);
+            }
+        } catch (Exception e) {
+            call.reject("Image save failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void savePdfDocument(PluginCall call) {
+        String base64Data = call.getString("base64Data");
+        String fileName = call.getString("fileName", "PIXORA_Document_" + System.currentTimeMillis() + ".pdf");
+        String subFolder = call.getString("subFolder", "PIXORA/PDF");
+
+        if (base64Data == null || base64Data.isEmpty()) {
+            call.reject("Missing PDF data");
+            return;
+        }
+
+        if (!fileName.toLowerCase().endsWith(".pdf")) {
+            fileName = fileName + ".pdf";
+        }
+
+        try {
+            if (base64Data.contains(",")) {
+                base64Data = base64Data.substring(base64Data.indexOf(",") + 1);
+            }
+            byte[] pdfBytes = Base64.decode(base64Data, Base64.DEFAULT);
+            ContentResolver resolver = getContext().getContentResolver();
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                String relativeDir = Environment.DIRECTORY_DOCUMENTS + "/" + subFolder;
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativeDir);
+                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+
+                Uri collectionUri = MediaStore.Files.getContentUri("external");
+                Uri itemUri = resolver.insert(collectionUri, values);
+
+                if (itemUri == null) {
+                    relativeDir = Environment.DIRECTORY_DOWNLOADS + "/" + subFolder;
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativeDir);
+                    itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                }
+
+                if (itemUri == null) {
+                    call.reject("Failed to create MediaStore PDF entry");
+                    return;
+                }
+
+                try (OutputStream os = resolver.openOutputStream(itemUri)) {
+                    if (os == null) {
+                        call.reject("Failed to open PDF output stream");
+                        return;
+                    }
+                    os.write(pdfBytes);
+                    os.flush();
+                }
+
+                values.clear();
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                resolver.update(itemUri, values, null, null);
+
+                JSObject ret = new JSObject();
+                ret.put("saved", true);
+                ret.put("contentUri", itemUri.toString());
+                ret.put("folder", subFolder);
+                ret.put("relativePath", relativeDir);
+                ret.put("displayPath", relativeDir + "/" + fileName);
+                ret.put("sizeBytes", pdfBytes.length);
+                call.resolve(ret);
+            } else {
+                File docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
+                File targetDir = new File(docsDir, subFolder);
+                if (!targetDir.exists() && !targetDir.mkdirs()) {
+                    call.reject("Could not create folder: Documents/" + subFolder);
+                    return;
+                }
+
+                File outFile = new File(targetDir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(pdfBytes);
+                    fos.flush();
+                }
+
+                MediaScannerConnection.scanFile(
+                    getContext(),
+                    new String[]{ outFile.getAbsolutePath() },
+                    new String[]{ "application/pdf" },
+                    null
+                );
+
+                Uri fileUri = getShareableUriForFile(outFile);
+                JSObject ret = new JSObject();
+                ret.put("saved", true);
+                ret.put("contentUri", fileUri.toString());
+                ret.put("folder", subFolder);
+                ret.put("relativePath", "Documents/" + subFolder);
+                ret.put("displayPath", "Documents/" + subFolder + "/" + fileName);
+                ret.put("sizeBytes", pdfBytes.length);
+                call.resolve(ret);
+            }
+        } catch (Exception e) {
+            call.reject("PDF save failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void openFileUri(PluginCall call) {
+        String uriStr = call.getString("contentUri");
+        String mimeType = call.getString("mimeType", "application/pdf");
+
+        if (uriStr == null || uriStr.isEmpty()) {
+            call.reject("Missing contentUri");
+            return;
+        }
+
+        try {
+            Uri uri = Uri.parse(uriStr);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, mimeType);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent chooser = Intent.createChooser(intent, "Open with");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+
+            JSObject ret = new JSObject();
+            ret.put("opened", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("No app found to open this file: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void shareFileUri(PluginCall call) {
+        String uriStr = call.getString("contentUri");
+        String mimeType = call.getString("mimeType", "*/*");
+        String title = call.getString("title", "Share from PIXORA");
+
+        if (uriStr == null || uriStr.isEmpty()) {
+            call.reject("Missing contentUri");
+            return;
+        }
+
+        try {
+            Uri uri = Uri.parse(uriStr);
+            Intent shareIntent = new Intent(Intent.ACTION_SEND);
+            shareIntent.setType(mimeType);
+            shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
+            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+            Intent chooser = Intent.createChooser(shareIntent, title);
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+
+            JSObject ret = new JSObject();
+            ret.put("shared", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Unable to share file: " + e.getMessage());
+        }
+    }
+
+    private Uri getShareableUriForFile(File file) {
+        try {
+            String authority = getContext().getPackageName() + ".fileprovider";
+            return FileProvider.getUriForFile(getContext(), authority, file);
+        } catch (Exception ignored) {
+            return Uri.fromFile(file);
+        }
+    }
+
+    @PluginMethod
+    public void deleteMedia(PluginCall call) {
+        JSArray uriStrings = call.getArray("uris");
+        if (uriStrings == null || uriStrings.length() == 0) {
+            JSObject ret = new JSObject();
+            ret.put("deleted", false);
+            call.resolve(ret);
+            return;
+        }
+
+        ContentResolver resolver = getContext().getContentResolver();
+        List<Uri> targetUris = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < uriStrings.length(); i++) {
+                String u = uriStrings.getString(i);
+                if (u != null && u.startsWith("content://")) {
+                    targetUris.add(Uri.parse(u));
+                }
+            }
+
+            if (targetUris.isEmpty()) {
+                JSObject ret = new JSObject();
+                ret.put("deleted", true);
+                call.resolve(ret);
+                return;
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                PendingIntent pi = MediaStore.createDeleteRequest(resolver, targetUris);
+                savedDeleteCall = call;
+                getActivity().startIntentSenderForResult(
+                    pi.getIntentSender(),
+                    DELETE_REQUEST_CODE,
+                    null, 0, 0, 0
+                );
+                return;
+            } else {
+                int count = 0;
+                for (Uri u : targetUris) {
+                    count += resolver.delete(u, null, null);
+                }
+                JSObject ret = new JSObject();
+                ret.put("deleted", count > 0);
+                call.resolve(ret);
+            }
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("deleted", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
+
+    @Override
+    protected void handleOnActivityResult(int requestCode, int resultCode, Intent data) {
+        super.handleOnActivityResult(requestCode, resultCode, data);
+        if (requestCode == DELETE_REQUEST_CODE && savedDeleteCall != null) {
+            JSObject ret = new JSObject();
+            ret.put("deleted", resultCode == Activity.RESULT_OK);
+            savedDeleteCall.resolve(ret);
+            savedDeleteCall = null;
+        }
     }
 
     private void queryUri(Uri baseUri, String mediaType, JSArray items, int maxCount) {
@@ -207,12 +489,12 @@ public class PixoraMediaStorePlugin extends Plugin {
             int count = 0;
             int idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID);
             int nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
-            int bucketCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME);
-            int sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE);
-            int wCol = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH);
-            int hCol = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT);
-            int mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE);
-            int dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
+            int bucketCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME);
+            int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE);
+            int wCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.WIDTH);
+            int hCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.HEIGHT);
+            int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE);
+            int dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED);
 
             while (cursor.moveToNext() && count < maxCount) {
                 long id = cursor.getLong(idCol);
@@ -240,7 +522,6 @@ public class PixoraMediaStorePlugin extends Plugin {
     with open(plugin_java_path, 'w', encoding='utf-8') as f:
         f.write(plugin_code)
 
-    # 3. Register Plugin in MainActivity.java
     main_act_path = os.path.join(java_dir, 'MainActivity.java')
     main_act_code = """package com.pixora.gallery;
 
@@ -258,7 +539,6 @@ public class MainActivity extends BridgeActivity {
     with open(main_act_path, 'w', encoding='utf-8') as f:
         f.write(main_act_code)
 
-    print("  [✓] Injected Native Android MediaStore Auto-Scanner (PixoraMediaStorePlugin.java)")
     return True
 
 
@@ -267,17 +547,5 @@ if __name__ == '__main__':
     if '--patch-android' in sys.argv:
         patch_android_native_files()
         sys.exit(0)
-
-    ip = get_local_wifi_ip()
-    print("\n" + "=" * 64)
-    print("  PIXORA – ANDROID PHONE INSTALL & APK SETUP ASSISTANT")
-    print("=" * 64)
-    create_github_cloud_apk_workflow()
-    patched = patch_android_native_files()
-
-    print("\n  [TARIKA 1: ABHI 1 MINUTE ME PHONE PAR CHALAYEIN (WI-FI)]")
-    print("  1. Apne PC aur Android Phone ko same Wi-Fi ya Phone Hotspot se connect karein.")
-    print("  2. Terminal me server chalu rakhein: python preview_server.py")
-    print(f"  3. Apne Android Phone ke Chrome browser me ye exact link kholein:")
-    print(f"     👉  http://{ip}:5000")
-    print("=" * 64 + "\n")
+    patch_android_native_files()
+    print(f"PIXORA Server Link: http://{get_local_wifi_ip()}:5000")
