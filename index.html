@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="theme-color" content="#080B14" id="meta-theme-color">
-    <title>PIXORA – 4D Liquid Glass Gallery & Media Toolkit</title>
+    <title>PIXORA – Liquid Glass Gallery & Media Toolkit</title>
 
-    <!-- Zero-Flicker Startup Theme & Device Performance Bootloader -->
+    <!-- Zero-Flicker Startup Theme Bootloader -->
     <script>
         (function () {
             try {
@@ -17,13 +17,6 @@
                 document.documentElement.setAttribute('data-theme-pref', pref);
                 var meta = document.getElementById('meta-theme-color');
                 if (meta) meta.setAttribute('content', resolved === 'light' ? '#F7F8FC' : '#080B14');
-
-                var lowCores = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
-                var lowMem = navigator.deviceMemory && navigator.deviceMemory <= 3;
-                var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                if (lowCores || lowMem || reducedMotion) {
-                    document.documentElement.classList.add('perf-lite');
-                }
             } catch (e) {}
         })();
     </script>
@@ -36,22 +29,17 @@
 </head>
 <body>
 
-    <!-- 4D Ambient Liquid Glass Background Layers -->
-    <div class="liquid-ambient-stage" aria-hidden="true">
-        <div class="ambient-orb orb-purple"></div>
-        <div class="ambient-orb orb-cyan"></div>
-        <div class="ambient-orb orb-pink"></div>
-        <div class="liquid-grid-mesh"></div>
-    </div>
+    <!-- Ambient Liquid Glass Background -->
+    <div class="liquid-ambient-stage" aria-hidden="true"></div>
 
     <div class="android-app-shell">
 
-        <!-- ==================== 4D LIQUID GLASS TOP APP BAR ==================== -->
+        <!-- ==================== COMPACT LIQUID GLASS HEADER WITH 3-DOT (⋮) MENU ==================== -->
         <header class="top-appbar glass-panel-4d">
             <div class="brand-row">
                 <div class="app-logo" aria-hidden="true">
                     <svg viewBox="0 0 36 36" fill="none">
-                        <rect width="36" height="36" rx="11" fill="url(#pixora-grad)"/>
+                        <rect width="36" height="36" rx="10" fill="url(#pixora-grad)"/>
                         <path d="M9.5 24.5L15 17L19.2 21.8L22.8 16.5L27 24.5H9.5Z" fill="#FFFFFF"/>
                         <circle cx="13.8" cy="12.5" r="2.5" fill="#22D3EE"/>
                         <defs>
@@ -63,38 +51,49 @@
                         </defs>
                     </svg>
                 </div>
-                <div>
-                    <div class="title-with-badge">
-                        <h1 class="app-title" id="topbar-title">Photos</h1>
-                        <span class="runtime-pill" id="runtime-badge">4D Glass</span>
-                    </div>
-                    <p class="app-subtitle">Your Media. Your Tools. Your Privacy.</p>
+                <div class="title-with-badge">
+                    <h1 class="app-title" id="topbar-title">Photos</h1>
+                    <span class="runtime-pill" id="runtime-badge">Liquid Glass</span>
                 </div>
             </div>
 
             <div class="top-actions">
-                <button class="icon-btn bouncy-press" id="btn-toggle-select-mode" title="Multi-Select Photos" aria-label="Select Mode">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="3" y="3" width="18" height="18" rx="4"/>
-                        <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                <button class="icon-btn bouncy-press" id="btn-header-more-menu" title="More Options" aria-label="Menu" aria-expanded="false">
+                    <span style="font-size:1.25rem;font-weight:900;line-height:1;">&#8942;</span>
+                    <span id="top-trash-badge" class="mini-count-dot hidden">0</span>
                 </button>
+            </div>
 
-                <button class="icon-btn bouncy-press" id="btn-refresh-media" title="Refresh MediaStore" aria-label="Refresh Media">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M23 4v6h-6M1 20v-6h6" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+            <!-- Functional Top-Right 3-Dot (⋮) Liquid Glass Menu -->
+            <div id="header-more-menu" class="header-menu-popover glass-panel-4d hidden" role="menu">
+                <button class="oppo-menu-item bouncy-press" id="menu-act-select">
+                    <span class="oppo-ico">☑️</span>
+                    <span>Select Photos / Videos</span>
                 </button>
-
-                <button class="icon-btn bouncy-press" id="btn-theme-toggle" title="Cycle Theme (Light / Dark / System)" aria-label="Switch Theme">
-                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"/>
-                        <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke-linecap="round"/>
-                    </svg>
-                    <svg class="icon-moon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                <button class="oppo-menu-item bouncy-press" id="menu-act-rescan">
+                    <span class="oppo-ico">🔄</span>
+                    <span>Rescan MediaStore</span>
+                </button>
+                <button class="oppo-menu-item bouncy-press" id="menu-act-trash">
+                    <span class="oppo-ico">🗑️</span>
+                    <span>Trash Folder (<strong id="menu-trash-count">0</strong>)</span>
+                </button>
+                <div class="oppo-menu-divider"></div>
+                <button class="oppo-menu-item bouncy-press" id="menu-act-theme">
+                    <span class="oppo-ico">🌗</span>
+                    <span id="menu-theme-label">Switch Theme</span>
+                </button>
+                <button class="oppo-menu-item bouncy-press" id="menu-act-vault">
+                    <span class="oppo-ico">🔒</span>
+                    <span>Open Private Vault</span>
+                </button>
+                <button class="oppo-menu-item bouncy-press" id="menu-act-converter">
+                    <span class="oppo-ico">🖼️</span>
+                    <span>Image Converter</span>
+                </button>
+                <button class="oppo-menu-item bouncy-press" id="menu-act-settings">
+                    <span class="oppo-ico">⚙️</span>
+                    <span>Settings</span>
                 </button>
             </div>
         </header>
@@ -107,35 +106,32 @@
             </div>
             <div class="sel-actions">
                 <button class="btn-secondary btn-sm bouncy-press" id="btn-sel-all">All</button>
-                <button class="btn-secondary btn-sm bouncy-press" id="btn-sel-fav" title="Favorite Selected">♥</button>
+                <button class="btn-secondary btn-sm bouncy-press" id="btn-sel-fav" title="Favorite">♥</button>
                 <button class="btn-secondary btn-sm bouncy-press" id="btn-sel-convert">Convert</button>
                 <button class="btn-primary btn-sm bouncy-press" id="btn-sel-pdf">To PDF</button>
-                <button class="btn-danger btn-sm bouncy-press" id="btn-sel-delete">Hide</button>
+                <button class="btn-secondary btn-sm bouncy-press" id="btn-sel-trash">Trash</button>
+                <button class="btn-danger btn-sm bouncy-press" id="btn-sel-delete">Delete</button>
             </div>
         </div>
 
         <!-- ==================== MAIN SCROLLABLE VIEWPORT ==================== -->
         <main class="main-viewport" id="main-viewport">
 
+            <!-- Real Pull-to-Refresh Spinner -->
+            <div id="ptr-indicator" class="ptr-indicator" aria-hidden="true">
+                <div class="ptr-pill glass-panel-4d">
+                    <svg class="ptr-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36" stroke-linecap="round"/>
+                        <polyline points="21 3 21 9 15 9" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span id="ptr-label">Pull to rescan MediaStore</span>
+                </div>
+            </div>
+
             <!-- ============================================================
-                 TAB 1: PHOTOS (PRIMARY ANDROID MEDIASTORE TIMELINE)
+                 TAB 1: PHOTOS (COMPACT TIMELINE & 3-COL SHARP GRID)
                  ============================================================ -->
             <section id="tab-photos" class="tab-view active">
-
-                <div class="permission-banner glass-panel-4d tilt-card" id="permission-banner">
-                    <div class="perm-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <rect x="3" y="3" width="18" height="18" rx="3"/>
-                            <circle cx="8.5" cy="8.5" r="1.5"/>
-                            <path d="M21 15l-5-5L5 21"/>
-                        </svg>
-                    </div>
-                    <div class="perm-text">
-                        <h4 id="perm-title">Android MediaStore Bridge</h4>
-                        <p id="perm-desc">Automatic photo & video discovery from Camera, Screenshots, and WhatsApp.</p>
-                    </div>
-                    <button class="btn-primary btn-sm bouncy-press" id="btn-grant-permission">Rescan</button>
-                </div>
 
                 <div class="gallery-toolbar">
                     <div class="search-box">
@@ -143,17 +139,17 @@
                             <circle cx="11" cy="11" r="8"/>
                             <path d="M21 21l-4.35-4.35" stroke-linecap="round"/>
                         </svg>
-                        <input type="search" id="photos-search-input" class="search-input glass-input" placeholder="Search photos, videos, dates, or folders..." autocomplete="off">
+                        <input type="search" id="photos-search-input" class="search-input" placeholder="Search photos, videos, dates, folders..." autocomplete="off">
                     </div>
 
                     <div class="filter-bar">
                         <div class="chip-group" id="media-type-chips">
-                            <button class="filter-chip bouncy-press active" data-filter="all">All Media</button>
+                            <button class="filter-chip bouncy-press active" data-filter="all">All</button>
                             <button class="filter-chip bouncy-press" data-filter="image">Photos</button>
                             <button class="filter-chip bouncy-press" data-filter="video">Videos</button>
                             <button class="filter-chip bouncy-press" data-filter="favorite">♥ Favorites</button>
                         </div>
-                        <span class="media-count-badge" id="photos-total-badge">0 items</span>
+                        <span class="media-count-badge" id="photos-total-badge">0</span>
                     </div>
                 </div>
 
@@ -170,19 +166,20 @@
                 </div>
 
                 <div id="chronological-timeline" class="timeline-container"></div>
+                <div id="timeline-scroll-sentinel" style="height: 16px;"></div>
 
             </section>
 
             <!-- ============================================================
-                 TAB 2: ALBUMS (GLASS FOLDERS & CUSTOM COLLECTIONS)
+                 TAB 2: ALBUMS (GLASS FOLDERS + DEDICATED TRASH FOLDER)
                  ============================================================ -->
             <section id="tab-albums" class="tab-view">
 
                 <div id="albums-main-view">
                     <div class="section-top-bar">
                         <div>
-                            <h2>Albums & Device Folders</h2>
-                            <p>Auto-organized from Android MediaStore + Custom collections</p>
+                            <h2>Albums</h2>
+                            <p>Device folders, custom collections & Trash Bin</p>
                         </div>
                         <div class="album-header-actions">
                             <button class="btn-secondary btn-sm bouncy-press" id="btn-sort-albums">Sort: Count</button>
@@ -190,27 +187,38 @@
                         </div>
                     </div>
 
+                    <div class="trash-folder-banner glass-surface-card bouncy-press" id="btn-open-trash-albums">
+                        <div class="trash-banner-left">
+                            <div class="trash-banner-ico">🗑️</div>
+                            <div>
+                                <h4>Trash Folder</h4>
+                                <p id="albums-trash-subtitle">0 items in Trash • Tap to restore or permanently delete</p>
+                            </div>
+                        </div>
+                        <span class="status-tag" id="albums-trash-count-pill">Open &rarr;</span>
+                    </div>
+
                     <div class="album-stats-row">
-                        <div class="album-stat-pill glass-panel-4d bouncy-press">
+                        <div class="album-stat-pill glass-surface-card bouncy-press">
                             <strong id="album-stat-total">0</strong>
-                            <span>Total Albums</span>
+                            <span>Total</span>
                         </div>
-                        <div class="album-stat-pill glass-panel-4d bouncy-press">
+                        <div class="album-stat-pill glass-surface-card bouncy-press">
                             <strong id="album-stat-device">0</strong>
-                            <span>Device Folders</span>
+                            <span>Device</span>
                         </div>
-                        <div class="album-stat-pill glass-panel-4d bouncy-press">
+                        <div class="album-stat-pill glass-surface-card bouncy-press">
                             <strong id="album-stat-custom">0</strong>
-                            <span>Custom Albums</span>
+                            <span>Custom</span>
                         </div>
                     </div>
 
-                    <div class="search-box" style="margin-bottom: 14px;">
+                    <div class="search-box" style="margin-bottom: 10px;">
                         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="11" cy="11" r="8"/>
                             <path d="M21 21l-4.35-4.35" stroke-linecap="round"/>
                         </svg>
-                        <input type="search" id="albums-search-input" class="search-input glass-input" placeholder="Search Camera, WhatsApp, Screenshots, or custom albums..." autocomplete="off">
+                        <input type="search" id="albums-search-input" class="search-input" placeholder="Search Camera, WhatsApp, Screenshots..." autocomplete="off">
                     </div>
 
                     <div class="albums-grid" id="albums-grid"></div>
@@ -218,14 +226,14 @@
 
                 <div id="album-detail-view" class="hidden">
                     <div class="album-detail-header">
-                        <button class="btn-secondary btn-sm bouncy-press" id="btn-back-to-albums">&larr; All Albums</button>
+                        <button class="btn-secondary btn-sm bouncy-press" id="btn-back-to-albums">&larr; Albums</button>
                         <div class="album-detail-actions">
-                            <button class="btn-primary btn-sm bouncy-press hidden" id="btn-manage-custom-items">+ Add / Remove Photos</button>
-                            <button class="btn-danger btn-sm bouncy-press hidden" id="btn-delete-custom-album">Delete Album</button>
+                            <button class="btn-primary btn-sm bouncy-press hidden" id="btn-manage-custom-items">+ Add / Remove</button>
+                            <button class="btn-danger btn-sm bouncy-press hidden" id="btn-delete-custom-album">Delete</button>
                         </div>
                     </div>
 
-                    <div class="album-detail-banner glass-panel-4d">
+                    <div class="album-detail-banner glass-surface-card">
                         <div>
                             <span class="runtime-pill" id="detail-album-path">DCIM/Camera</span>
                             <h2 id="detail-album-title">Camera</h2>
@@ -239,20 +247,19 @@
             </section>
 
             <!-- ============================================================
-                 TAB 3: TOOLS (4D LIQUID GLASS TOOLKIT + DIRECT SUB-ACTIONS)
+                 TAB 3: TOOLS (4D LIQUID GLASS TOOLKIT)
                  ============================================================ -->
             <section id="tab-tools" class="tab-view">
 
                 <div class="section-top-bar">
                     <div>
-                        <h2>4D Media & PDF Toolkit</h2>
-                        <p>100% on-device offline processing — zero server uploads</p>
+                        <h2>Media & PDF Toolkit</h2>
+                        <p>100% offline on-device processing</p>
                     </div>
                 </div>
 
-                <!-- Primary 6 Studio Glass Cards -->
                 <div class="tools-quick-grid">
-                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="image-converter">
+                    <button class="tool-tile glass-surface-card bouncy-press" data-tool="image-converter">
                         <div class="tool-icon accent-pink">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <polyline points="17 1 21 5 17 9"/>
@@ -262,10 +269,10 @@
                             </svg>
                         </div>
                         <h4>Image Converter</h4>
-                        <span>JPG • PNG • WEBP • BMP</span>
+                        <span>JPG • JPEG • PNG • WEBP • BMP</span>
                     </button>
 
-                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="pdf-studio">
+                    <button class="tool-tile glass-surface-card bouncy-press" data-tool="pdf-studio">
                         <div class="tool-icon accent-purple">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -278,7 +285,7 @@
                         <span>Img↔PDF • Merge • Split</span>
                     </button>
 
-                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="photo-editor">
+                    <button class="tool-tile glass-surface-card bouncy-press" data-tool="photo-editor">
                         <div class="tool-icon accent-teal">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <circle cx="12" cy="12" r="3"/>
@@ -286,10 +293,10 @@
                             </svg>
                         </div>
                         <h4>Photo Studio</h4>
-                        <span>Crop • Resize • Rotate • Filters</span>
+                        <span>Crop • Resize • Filters</span>
                     </button>
 
-                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="qr-toolkit">
+                    <button class="tool-tile glass-surface-card bouncy-press" data-tool="qr-toolkit">
                         <div class="tool-icon accent-green">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <rect x="3" y="3" width="7" height="7"/>
@@ -299,10 +306,10 @@
                             </svg>
                         </div>
                         <h4>QR Toolkit</h4>
-                        <span>Generator & Camera Scanner</span>
+                        <span>Generator & Scanner</span>
                     </button>
 
-                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="private-vault">
+                    <button class="tool-tile glass-surface-card bouncy-press" data-tool="private-vault">
                         <div class="tool-icon accent-amber">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
@@ -313,7 +320,7 @@
                         <span>PIN-Protected Sandbox</span>
                     </button>
 
-                    <button class="tool-tile glass-panel-4d tilt-card bouncy-press" data-tool="exif-inspector">
+                    <button class="tool-tile glass-surface-card bouncy-press" data-tool="exif-inspector">
                         <div class="tool-icon accent-blue">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <circle cx="12" cy="12" r="10"/>
@@ -322,21 +329,22 @@
                             </svg>
                         </div>
                         <h4>EXIF & Metadata</h4>
-                        <span>Viewer & Privacy Removal</span>
+                        <span>Inspect & Strip Info</span>
                     </button>
                 </div>
 
-                <!-- Direct Launch Categorized Glass Action Pills (IMAGE / PDF / OTHER) -->
                 <div class="tools-category-stack">
-                    <div class="tool-category-card glass-panel-4d">
+                    <div class="tool-category-card glass-surface-card">
                         <div class="cat-header">
                             <span class="cat-dot pink"></span>
-                            <h4>IMAGE TOOLS</h4>
+                            <h4>IMAGE CONVERSION & EDITING</h4>
                         </div>
                         <div class="cat-pill-grid">
                             <button class="action-glass-pill bouncy-press" data-quick-tool="img-jpg">Convert to JPG</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-jpeg">Convert to JPEG</button>
                             <button class="action-glass-pill bouncy-press" data-quick-tool="img-png">Convert to PNG</button>
                             <button class="action-glass-pill bouncy-press" data-quick-tool="img-webp">Convert to WEBP</button>
+                            <button class="action-glass-pill bouncy-press" data-quick-tool="img-bmp">Convert to BMP</button>
                             <button class="action-glass-pill bouncy-press" data-quick-tool="img-compress">Compress Image</button>
                             <button class="action-glass-pill bouncy-press" data-quick-tool="img-resize">Resize Pixels</button>
                             <button class="action-glass-pill bouncy-press" data-quick-tool="img-crop">Aspect Crop</button>
@@ -345,7 +353,7 @@
                         </div>
                     </div>
 
-                    <div class="tool-category-card glass-panel-4d">
+                    <div class="tool-category-card glass-surface-card">
                         <div class="cat-header">
                             <span class="cat-dot purple"></span>
                             <h4>PDF TOOLS</h4>
@@ -361,7 +369,7 @@
                         </div>
                     </div>
 
-                    <div class="tool-category-card glass-panel-4d">
+                    <div class="tool-category-card glass-surface-card">
                         <div class="cat-header">
                             <span class="cat-dot cyan"></span>
                             <h4>PRIVACY, QR & METADATA</h4>
@@ -379,40 +387,74 @@
             </section>
 
             <!-- ============================================================
-                 TAB 4: SETTINGS (LIGHT / DARK / SYSTEM THEME & CONTROL CENTER)
+                 TAB 4: SETTINGS (THEME, SOUND/VIBRATION, TRASH & STORAGE)
                  ============================================================ -->
             <section id="tab-settings" class="tab-view">
 
                 <div class="section-top-bar">
                     <div>
-                        <h2>Settings & 4D Appearance</h2>
-                        <p>Customize Liquid Glass theme, thumbnail density, and device storage</p>
+                        <h2>Settings</h2>
+                        <p>Theme, touch sounds, vibration & storage</p>
                     </div>
                 </div>
 
                 <div class="settings-stack">
-                    <!-- 3-Mode Theme Switcher (Light / Dark / System) -->
-                    <div class="setting-card glass-panel-4d" style="flex-direction:column;align-items:stretch;gap:12px;">
+                    <div class="setting-card glass-surface-card" style="flex-direction:column;align-items:stretch;gap:10px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;">
                             <div>
-                                <h4>Liquid Glass Appearance Mode</h4>
-                                <p>Switch between White Liquid Glass, Futuristic Dark Glass, or System</p>
+                                <h4>Liquid Glass Theme</h4>
+                                <p>White Liquid Glass, Dark Neon Glass, or System</p>
                             </div>
                             <span class="status-tag teal" id="settings-theme-badge">DARK</span>
                         </div>
                         <div class="theme-segmented-control" id="theme-mode-selector">
-                            <button class="theme-seg-btn bouncy-press" data-theme-opt="light">☀️ Light Glass</button>
-                            <button class="theme-seg-btn bouncy-press active" data-theme-opt="dark">🌙 Dark Neon</button>
+                            <button class="theme-seg-btn bouncy-press" data-theme-opt="light">☀️ Light</button>
+                            <button class="theme-seg-btn bouncy-press active" data-theme-opt="dark">🌙 Dark</button>
                             <button class="theme-seg-btn bouncy-press" data-theme-opt="system">📱 System</button>
                         </div>
                     </div>
 
-                    <!-- Storage Quota Card -->
-                    <div class="setting-card glass-panel-4d" style="flex-direction:column;align-items:stretch;gap:8px;">
+                    <div class="setting-card glass-surface-card">
+                        <div>
+                            <h4>Touch Sound Feedback</h4>
+                            <p>Subtle tactile audio click on buttons & actions (silent during scroll)</p>
+                        </div>
+                        <button class="toggle-pill-btn bouncy-press active" id="btn-toggle-touch-sound" aria-pressed="true">ON</button>
+                    </div>
+
+                    <div class="setting-card glass-surface-card">
+                        <div>
+                            <h4>Vibration Feedback</h4>
+                            <p>Haptic pulse on button taps, selection & deletion</p>
+                        </div>
+                        <button class="toggle-pill-btn bouncy-press active" id="btn-toggle-vibration" aria-pressed="true">ON</button>
+                    </div>
+
+                    <div class="setting-card glass-surface-card">
+                        <div>
+                            <h4>PIXORA Trash Folder</h4>
+                            <p id="settings-trash-summary">Review, restore, or permanently delete trashed items</p>
+                        </div>
+                        <button class="btn-secondary btn-sm bouncy-press" id="btn-open-trash-settings">Open Trash</button>
+                    </div>
+
+                    <div class="setting-card glass-surface-card">
+                        <div>
+                            <h4>Gallery Grid Columns</h4>
+                            <p>Default is compact 3-column layout</p>
+                        </div>
+                        <div style="display:flex;gap:6px;" id="settings-grid-cols">
+                            <button class="btn-secondary btn-sm bouncy-press" data-cols="2">2</button>
+                            <button class="btn-primary btn-sm bouncy-press" data-cols="3">3</button>
+                            <button class="btn-secondary btn-sm bouncy-press" data-cols="4">4</button>
+                        </div>
+                    </div>
+
+                    <div class="setting-card glass-surface-card" style="flex-direction:column;align-items:stretch;gap:8px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;">
                             <div>
-                                <h4>On-Device App Storage Quota</h4>
-                                <p id="settings-storage-text">Calculating local IndexedDB & cache usage...</p>
+                                <h4>On-Device Storage Quota</h4>
+                                <p id="settings-storage-text">Calculating local IndexedDB usage...</p>
                             </div>
                             <span class="status-tag teal" id="settings-storage-pct">Local</span>
                         </div>
@@ -421,61 +463,147 @@
                         </div>
                     </div>
 
-                    <!-- Grid Columns Switcher -->
-                    <div class="setting-card glass-panel-4d">
+                    <div class="setting-card glass-surface-card">
                         <div>
-                            <h4>Gallery Grid Density</h4>
-                            <p>Tight, responsive thumbnail layout for your screen</p>
-                        </div>
-                        <div style="display:flex;gap:6px;" id="settings-grid-cols">
-                            <button class="btn-secondary btn-sm bouncy-press" data-cols="2">2 Col</button>
-                            <button class="btn-primary btn-sm bouncy-press" data-cols="3">3 Col</button>
-                            <button class="btn-secondary btn-sm bouncy-press" data-cols="4">4 Col</button>
-                        </div>
-                    </div>
-
-                    <!-- Android Media Permissions -->
-                    <div class="setting-card glass-panel-4d">
-                        <div>
-                            <h4>Android Media Permissions</h4>
-                            <p id="settings-perm-status">READ_MEDIA_IMAGES & READ_MEDIA_VIDEO status</p>
-                        </div>
-                        <span class="status-tag teal" id="settings-perm-badge">GRANTED</span>
-                    </div>
-
-                    <!-- Refresh Thumbnail Cache -->
-                    <div class="setting-card glass-panel-4d">
-                        <div>
-                            <h4>Thumbnail Cache & Media Rescan</h4>
-                            <p>Rescan device folders for newly captured photos and videos</p>
+                            <h4>Rescan MediaStore</h4>
+                            <p id="settings-perm-status">Detect newly captured photos & videos</p>
                         </div>
                         <button class="btn-secondary btn-sm bouncy-press" id="btn-clear-cache">Rescan Now</button>
                     </div>
 
-                    <!-- Reset All App Data -->
-                    <div class="setting-card glass-panel-4d">
+                    <div class="setting-card glass-surface-card">
                         <div>
                             <h4>Reset Application Data</h4>
-                            <p>Clear saved favorites, custom album lists, and Vault PIN</p>
+                            <p>Clear favorites, custom albums, renames & Vault PIN</p>
                         </div>
-                        <button class="btn-danger btn-sm bouncy-press" id="btn-factory-reset">Reset Data</button>
-                    </div>
-
-                    <!-- Version Info -->
-                    <div class="setting-card glass-panel-4d">
-                        <div>
-                            <h4>About PIXORA 4D</h4>
-                            <p>Version 4.0 Liquid Glass • Hybrid Android Gallery & Toolkit</p>
-                        </div>
-                        <span class="status-tag teal">v4.0 Glass</span>
+                        <button class="btn-danger btn-sm bouncy-press" id="btn-factory-reset">Reset</button>
                     </div>
                 </div>
+               <div class="creator-card">
+    <div class="creator-icon">✨</div>
+
+    <h1>This App is Created By</h1>
+    <h2>Amit Kumar</h2>
+
+    <div class="contact-box">
+        <span>📞</span>
+        <a href="tel:7667612931">7667612931</a>
+    </div>
+
+    <div class="creator-footer">
+        <span>🚀 Crafted with creativity & technology</span>
+    </div>
+</div>
+
+<style>
+.creator-card {
+    position: relative;
+    overflow: hidden;
+    text-align: center;
+    padding: 35px 25px;
+    margin: 20px auto;
+    max-width: 420px;
+    border-radius: 25px;
+    background: linear-gradient(
+        135deg,
+        rgba(255,255,255,0.12),
+        rgba(130,80,255,0.12)
+    );
+    border: 1px solid rgba(255,255,255,0.25);
+    backdrop-filter: blur(25px);
+    -webkit-backdrop-filter: blur(25px);
+    box-shadow: 0 15px 45px rgba(100,50,255,0.18);
+    color: inherit;
+    animation: cardFloat 4s ease-in-out infinite;
+}
+
+.creator-card::before {
+    content: "";
+    position: absolute;
+    width: 180px;
+    height: 180px;
+    background: #8b5cf6;
+    filter: blur(90px);
+    opacity: 0.35;
+    top: -70px;
+    left: -50px;
+    pointer-events: none;
+}
+
+.creator-icon {
+    font-size: 45px;
+    margin-bottom: 15px;
+    animation: glow 2s ease-in-out infinite alternate;
+}
+
+.creator-card h1 {
+    font-size: 17px;
+    opacity: 0.8;
+    margin-bottom: 8px;
+}
+
+.creator-card h2 {
+    font-size: 30px;
+    font-weight: 800;
+    background: linear-gradient(90deg, #8b5cf6, #06b6d4);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 25px;
+}
+
+.contact-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 22px;
+    border-radius: 50px;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.2);
+    transition: 0.3s ease;
+}
+
+.contact-box:hover {
+    transform: scale(1.06);
+    box-shadow: 0 0 25px rgba(139,92,246,0.35);
+}
+
+.contact-box a {
+    text-decoration: none;
+    font-weight: 700;
+    color: inherit;
+}
+
+.creator-footer {
+    margin-top: 25px;
+    font-size: 12px;
+    opacity: 0.7;
+}
+
+@keyframes cardFloat {
+    0%, 100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-6px);
+    }
+}
+
+@keyframes glow {
+    from {
+        filter: drop-shadow(0 0 5px #8b5cf6);
+    }
+    to {
+        filter: drop-shadow(0 0 18px #06b6d4);
+    }
+}
+</style>
 
             </section>
 
         </main>
 
-        <!-- ==================== 4-TAB FLOATING LIQUID GLASS DOCK ==================== -->
+        <!-- ==================== FLOATING GLASS BOTTOM NAVIGATION ==================== -->
         <nav class="android-bottom-nav glass-panel-4d" aria-label="Primary Navigation">
             <button class="nav-tab bouncy-press active" data-tab="tab-photos" data-title="Photos">
                 <div class="tab-pill">
@@ -522,12 +650,52 @@
 
     </div>
 
+    <!-- ==================== PIXORA TRASH FOLDER FULLSCREEN MODAL ==================== -->
+    <div id="trash-folder-modal" class="trash-modal hidden" role="dialog" aria-modal="true">
+        <header class="trash-header glass-panel-4d">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <button class="icon-btn bouncy-press" id="btn-close-trash-modal" title="Back">&larr;</button>
+                <div>
+                    <h3 style="font-size:1rem;font-weight:800;">Trash Folder</h3>
+                    <span id="trash-header-count" style="font-size:0.71rem;color:var(--text-muted);">0 items</span>
+                </div>
+            </div>
+            <div style="display:flex;gap:6px;">
+                <button class="btn-secondary btn-sm bouncy-press" id="btn-trash-restore-all">Restore All</button>
+                <button class="btn-danger btn-sm bouncy-press" id="btn-trash-delete-all">Delete All</button>
+            </div>
+        </header>
+
+        <div class="trash-body">
+            <div id="trash-items-grid" class="trash-grid"></div>
+        </div>
+    </div>
+
+    <!-- ==================== DELETE CONFIRMATION & CHOICE DIALOG ==================== -->
+    <div id="delete-confirm-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-dialog glass-panel-4d">
+            <h3 id="delete-dialog-title">Delete Media?</h3>
+            <p id="delete-dialog-desc">Choose whether to move to the PIXORA Trash Folder or permanently delete from your device.</p>
+            <div class="delete-choice-stack">
+                <button class="btn-primary bouncy-press" id="btn-confirm-move-trash" style="width:100%;justify-content:center;">
+                    🗑️ Move to Trash (Restorable)
+                </button>
+                <button class="btn-danger bouncy-press" id="btn-confirm-perm-delete" style="width:100%;justify-content:center;">
+                    ⚠️ Permanently Delete File
+                </button>
+                <button class="btn-secondary bouncy-press" id="btn-cancel-delete-dialog" style="width:100%;justify-content:center;">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- ==================== CREATE CUSTOM ALBUM MODAL ==================== -->
     <div id="create-album-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
         <div class="modal-dialog glass-panel-4d">
             <h3>Create New Album</h3>
             <p>Organize photos and videos into your own custom collection.</p>
-            <input type="text" id="input-custom-album-name" class="search-input glass-input" style="padding-left: 14px; margin-bottom: 16px;" placeholder="e.g., Family Trip, Documents, Best Shots..." maxlength="36">
+            <input type="text" id="input-custom-album-name" class="search-input" style="padding-left: 14px; margin-bottom: 16px;" placeholder="e.g., Family Trip, Documents, Best Shots..." maxlength="36">
             <div class="modal-btn-row">
                 <button class="btn-secondary btn-sm bouncy-press" id="btn-cancel-create-album">Cancel</button>
                 <button class="btn-primary btn-sm bouncy-press" id="btn-confirm-create-album">Create Album</button>
@@ -549,64 +717,13 @@
         </div>
     </div>
 
-    <!-- ==================== FULLSCREEN 4D GLASS MEDIA VIEWER MODAL ==================== -->
-    <div id="fullscreen-viewer-modal" class="viewer-modal hidden" role="dialog" aria-modal="true">
-        <header class="viewer-topbar glass-panel-4d">
-            <button class="viewer-icon-btn bouncy-press" id="btn-viewer-close" title="Back">&larr;</button>
-            <div class="viewer-title-box">
-                <h4 id="viewer-file-name">media.jpg</h4>
-                <span id="viewer-counter">1 / 1</span>
-            </div>
-            <div class="viewer-top-actions">
-                <button class="viewer-icon-btn bouncy-press" id="btn-viewer-favorite" title="Favorite">♥</button>
-                <button class="viewer-icon-btn bouncy-press" id="btn-viewer-share" title="Share">⤴</button>
-                <button class="viewer-icon-btn bouncy-press" id="btn-viewer-info" title="Details">ℹ</button>
-            </div>
-        </header>
-
-        <div class="viewer-stage" id="viewer-stage">
-            <button class="viewer-arrow left bouncy-press" id="btn-viewer-prev">&lsaquo;</button>
-            <div class="viewer-media-wrapper">
-                <img id="viewer-image" src="" alt="Fullscreen Preview">
-                <video id="viewer-video" class="hidden" controls playsinline></video>
-            </div>
-            <button class="viewer-arrow right bouncy-press" id="btn-viewer-next">&rsaquo;</button>
-        </div>
-
-        <div id="viewer-info-sheet" class="viewer-info-sheet glass-panel-4d hidden">
-            <div class="info-header">
-                <h4>File Details & Specifications</h4>
-                <button class="viewer-icon-btn bouncy-press" id="btn-close-info" style="width:30px;height:30px;">&times;</button>
-            </div>
-            <div class="info-grid">
-                <div class="info-row"><span>Name</span><strong id="info-file-name">-</strong></div>
-                <div class="info-row"><span>Folder</span><strong id="info-folder">-</strong></div>
-                <div class="info-row"><span>Dimensions</span><strong id="info-dimensions">-</strong></div>
-                <div class="info-row"><span>File Size</span><strong id="info-size">-</strong></div>
-                <div class="info-row"><span>Mime Type</span><strong id="info-type">-</strong></div>
-                <div class="info-row"><span>Path</span><strong id="info-path">-</strong></div>
-            </div>
-        </div>
-
-        <footer class="viewer-bottombar glass-panel-4d">
-            <div class="viewer-zoom-group">
-                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-zoom-out" title="Zoom Out">&minus;</button>
-                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-zoom-reset" title="Reset Zoom">100%</button>
-                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-zoom-in" title="Zoom In">&#43;</button>
-            </div>
-            <div class="viewer-action-group">
-                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-open-tools">Edit</button>
-                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-convert">Convert</button>
-                <button class="viewer-tool-btn bouncy-press" id="btn-viewer-compress">Compress</button>
-                <button class="viewer-tool-btn danger bouncy-press" id="btn-viewer-delete">Delete</button>
-            </div>
-        </footer>
-    </div>
+    <!-- ==================== IMMERSIVE FULLSCREEN PHOTO & VIDEO VIEWER ==================== -->
+    <div id="fullscreen-viewer-modal" class="viewer-modal hidden" role="dialog" aria-modal="true"></div>
 
     <!-- Toast Notifications -->
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-    <!-- All Application Modules -->
+    <!-- Application Scripts -->
     <script src="js/storage.js"></script>
     <script src="js/media.js"></script>
     <script src="js/albums.js"></script>
