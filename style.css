@@ -1,16 +1,16 @@
 /* ==========================================================================
-   PIXORA v5.0 FINAL – LIQUID GLASS, BOUNCY UI & HIGH-DPI GALLERY SYSTEM
+   PIXORA v5.5 – 120Hz COMPOSITOR-DRIVEN LIQUID GLASS & BOUNCY UI SYSTEM
    ========================================================================== */
 
 :root,
 [data-theme="dark"] {
     --bg-main: #070A12;
     --bg-secondary: #101626;
-    --bg-surface: rgba(24, 32, 56, 0.64);
-    --bg-elevated: rgba(38, 50, 84, 0.74);
-    --bg-glass: rgba(16, 22, 40, 0.76);
-    --bg-glass-heavy: rgba(11, 15, 28, 0.88);
-    --bg-modal: rgba(15, 21, 38, 0.94);
+    --bg-surface: rgba(24, 32, 56, 0.72);
+    --bg-elevated: rgba(38, 50, 84, 0.82);
+    --bg-glass: rgba(16, 22, 40, 0.80);
+    --bg-glass-heavy: rgba(11, 15, 28, 0.90);
+    --bg-modal: rgba(15, 21, 38, 0.95);
 
     --primary: #8B5CF6;
     --primary-glow: rgba(139, 92, 246, 0.42);
@@ -28,10 +28,10 @@
 
     --border-subtle: rgba(255, 255, 255, 0.14);
     --border-shine: rgba(255, 255, 255, 0.28);
-    --glass-reflection: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(34, 211, 238, 0.06) 100%);
+    --glass-reflection: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 50%, rgba(34, 211, 238, 0.05) 100%);
 
-    --shadow-card: 0 10px 26px -4px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-    --shadow-float: 0 18px 42px -4px rgba(0, 0, 0, 0.78), 0 0 18px rgba(139, 92, 246, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    --shadow-card: 0 8px 22px -4px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --shadow-float: 0 16px 38px -4px rgba(0, 0, 0, 0.76), 0 0 16px rgba(139, 92, 246, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 
     --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
     --smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -40,11 +40,11 @@
 [data-theme="light"] {
     --bg-main: #F5F7FC;
     --bg-secondary: #E8EEF8;
-    --bg-surface: rgba(255, 255, 255, 0.72);
-    --bg-elevated: rgba(255, 255, 255, 0.88);
-    --bg-glass: rgba(255, 255, 255, 0.78);
-    --bg-glass-heavy: rgba(255, 255, 255, 0.92);
-    --bg-modal: rgba(255, 255, 255, 0.96);
+    --bg-surface: rgba(255, 255, 255, 0.80);
+    --bg-elevated: rgba(255, 255, 255, 0.92);
+    --bg-glass: rgba(255, 255, 255, 0.82);
+    --bg-glass-heavy: rgba(255, 255, 255, 0.94);
+    --bg-modal: rgba(255, 255, 255, 0.97);
 
     --primary: #7C3AED;
     --primary-glow: rgba(124, 58, 237, 0.26);
@@ -64,8 +64,8 @@
     --border-shine: rgba(255, 255, 255, 0.98);
     --glass-reflection: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.45) 55%, rgba(124, 58, 237, 0.05) 100%);
 
-    --shadow-card: 0 8px 22px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-    --shadow-float: 0 16px 36px -4px rgba(15, 23, 42, 0.15), 0 4px 16px rgba(124, 58, 237, 0.10), inset 0 1.5px 0 rgba(255, 255, 255, 1);
+    --shadow-card: 0 6px 18px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    --shadow-float: 0 14px 32px -4px rgba(15, 23, 42, 0.14), 0 4px 14px rgba(124, 58, 237, 0.09), inset 0 1.5px 0 rgba(255, 255, 255, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -96,7 +96,6 @@ html, body {
     overflow: hidden;
     user-select: none;
     -webkit-font-smoothing: antialiased;
-    transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 h1, h2, h3, h4 {
@@ -118,7 +117,7 @@ button {
     display: none !important;
 }
 
-/* Ambient Stage with Subtle Purple/Cyan Glow (Zero Scroll Repaint Cost) */
+/* Zero-Repaint Static Radial Ambient Stage */
 .liquid-ambient-stage {
     position: fixed;
     inset: 0;
@@ -131,17 +130,17 @@ button {
         var(--bg-main);
 }
 
-/* Floating Bars & Popovers with Backdrop Blur */
+/* Fixed Floating Bars & Popovers with Backdrop Blur */
 .glass-panel-4d {
     background: var(--glass-reflection), var(--bg-glass);
-    backdrop-filter: blur(18px) saturate(185%);
-    -webkit-backdrop-filter: blur(18px) saturate(185%);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
     border: 1px solid var(--border-subtle);
     border-top: 1px solid var(--border-shine);
     box-shadow: var(--shadow-card);
 }
 
-/* Translucent Glass Surface Cards for Scrolling Views (Fast & Readable) */
+/* Translucent Glass Surface Cards for Scrolling Views (Zero Scroll Blur Lag) */
 .glass-surface-card {
     background: var(--glass-reflection), var(--bg-surface);
     border: 1px solid var(--border-subtle);
@@ -149,9 +148,9 @@ button {
     box-shadow: var(--shadow-card);
 }
 
-/* Consistent Bouncy Spring Press Animation */
+/* Fast Bouncy Press Animation */
 .bouncy-press {
-    transition: transform 0.22s var(--spring-bounce), box-shadow 0.2s ease, background-color 0.18s ease, border-color 0.18s ease;
+    transition: transform 0.16s var(--spring-bounce), background-color 0.15s ease;
 }
 
 .bouncy-press:active {
@@ -193,7 +192,6 @@ button {
     width: 31px;
     height: 31px;
     display: block;
-    filter: drop-shadow(0 4px 10px var(--primary-glow));
 }
 
 .title-with-badge {
@@ -271,14 +269,14 @@ button {
     border-radius: 20px;
     padding: 7px;
     background: var(--glass-reflection), var(--bg-modal);
-    backdrop-filter: blur(24px) saturate(190%);
-    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    backdrop-filter: blur(20px) saturate(185%);
+    -webkit-backdrop-filter: blur(20px) saturate(185%);
     border: 1px solid var(--border-subtle);
     border-top: 1px solid var(--border-shine);
     box-shadow: var(--shadow-float);
     z-index: 80;
     transform-origin: top right;
-    animation: oppoMenuPop 0.22s var(--spring-bounce);
+    animation: oppoMenuPop 0.18s var(--spring-bounce);
 }
 
 /* ==========================================================================
@@ -291,7 +289,7 @@ button {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: height 0.2s var(--smooth-out), opacity 0.15s ease;
+    transition: height 0.18s var(--smooth-out), opacity 0.14s ease;
     opacity: 0;
 }
 
@@ -318,7 +316,7 @@ button {
 }
 
 .ptr-indicator.refreshing .ptr-icon {
-    animation: ptrSpin 0.7s linear infinite;
+    animation: ptrSpin 0.65s linear infinite;
 }
 
 @keyframes ptrSpin {
@@ -326,7 +324,7 @@ button {
 }
 
 /* ==========================================================================
-   MAIN SCROLL VIEWPORT & COMPACT SEARCH / FILTERS
+   120Hz SCROLL VIEWPORT & COMPACT SEARCH / FILTERS
    ========================================================================== */
 
 .main-viewport {
@@ -336,6 +334,17 @@ button {
     padding: 4px 6px 88px 6px;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    will-change: scroll-position;
+    transform: translateZ(0);
+}
+
+/* Suspend card shadow repaints during active 120Hz fling */
+.main-viewport.is-scrolling .glass-surface-card,
+.main-viewport.is-scrolling .album-card,
+.main-viewport.is-scrolling .tool-tile,
+.main-viewport.is-scrolling .setting-card {
+    box-shadow: none !important;
 }
 
 .tab-view {
@@ -344,12 +353,12 @@ button {
 
 .tab-view.active {
     display: block;
-    animation: bouncyTabEnter 0.28s var(--spring-bounce);
+    animation: bouncyTabEnter 0.2s var(--smooth-out);
 }
 
 @keyframes bouncyTabEnter {
-    from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.985); }
-    to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    from { opacity: 0; transform: translate3d(0, 6px, 0); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 .gallery-toolbar {
@@ -386,13 +395,10 @@ button {
     font-size: 0.81rem;
     font-weight: 500;
     outline: none;
-    box-shadow: var(--shadow-card);
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .search-input:focus {
     border-color: var(--primary);
-    box-shadow: 0 0 0 2px var(--primary-soft), var(--shadow-card);
 }
 
 .filter-bar {
@@ -425,7 +431,6 @@ button {
     background: linear-gradient(135deg, var(--primary), var(--secondary));
     color: #FFFFFF;
     border-color: rgba(255, 255, 255, 0.35);
-    box-shadow: 0 4px 14px var(--primary-glow);
 }
 
 .media-count-badge {
@@ -440,7 +445,7 @@ button {
 }
 
 /* ==========================================================================
-   SHARP 3-COLUMN PHOTO GRID (2.5PX GAP, CRISP THUMBNAILS)
+   120Hz 3-COLUMN PHOTO GRID (2.5PX GAP, STRICT CONTAINMENT)
    ========================================================================== */
 
 .timeline-container {
@@ -453,6 +458,8 @@ button {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 260px;
     contain: layout style;
 }
 
@@ -482,6 +489,8 @@ button {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 2.5px;
+    touch-action: pan-y;
+    contain: layout style;
 }
 
 .media-tile {
@@ -491,8 +500,9 @@ button {
     overflow: hidden;
     background: var(--bg-secondary);
     cursor: pointer;
-    contain: layout paint;
-    transition: transform 0.2s var(--spring-bounce);
+    contain: strict;
+    touch-action: pan-y;
+    transition: transform 0.14s var(--smooth-out);
 }
 
 .media-tile img,
@@ -501,16 +511,18 @@ button {
     height: 100%;
     object-fit: cover;
     display: block;
-    image-rendering: auto;
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
-    transform: translateZ(0);
     pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.14s ease-out;
+}
+
+.media-tile img.thumb-loaded,
+.media-tile video.thumb-loaded {
+    opacity: 1;
 }
 
 .media-tile:active {
-    transform: scale3d(0.93, 0.93, 1);
-    z-index: 2;
+    transform: scale3d(0.94, 0.94, 1);
 }
 
 .media-tile.selected-tile {
@@ -584,12 +596,12 @@ button {
 }
 
 .tile-fav-btn.heart-pop {
-    animation: heartPop 0.34s var(--spring-bounce);
+    animation: heartPop 0.28s var(--spring-bounce);
 }
 
 @keyframes heartPop {
     0%   { transform: scale3d(0.7, 0.7, 1); }
-    50%  { transform: scale3d(1.38, 1.38, 1); }
+    50%  { transform: scale3d(1.36, 1.36, 1); }
     100% { transform: scale3d(1, 1, 1); }
 }
 
@@ -645,7 +657,7 @@ button {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: bouncyTabEnter 0.24s var(--spring-bounce);
+    animation: bouncyTabEnter 0.18s var(--smooth-out);
 }
 
 .trash-header {
@@ -753,7 +765,7 @@ button {
     background: linear-gradient(135deg, var(--primary), #6D28D9);
     color: #FFFFFF;
     border: 1px solid rgba(255, 255, 255, 0.32);
-    box-shadow: 0 6px 16px var(--primary-glow);
+    box-shadow: 0 5px 14px var(--primary-glow);
 }
 
 .btn-secondary {
@@ -906,11 +918,11 @@ button {
     overflow: hidden;
     cursor: pointer;
     box-shadow: var(--shadow-card);
-    transition: transform 0.22s var(--spring-bounce);
+    transition: transform 0.16s var(--spring-bounce);
 }
 
 .album-card:active {
-    transform: scale3d(0.93, 0.93, 1);
+    transform: scale3d(0.94, 0.94, 1);
 }
 
 .album-cover {
@@ -993,7 +1005,6 @@ button {
     margin-top: 2px;
 }
 
-/* Tools & Settings Cards */
 .tools-quick-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -1247,7 +1258,7 @@ button {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.24s var(--spring-bounce), background-color 0.18s ease;
+    transition: transform 0.2s var(--spring-bounce), background-color 0.16s ease;
 }
 
 .tab-pill svg {
@@ -1299,7 +1310,7 @@ button {
     padding: 8px 12px;
     border-radius: 18px;
     z-index: 25;
-    transition: transform 0.22s var(--smooth-out), opacity 0.18s ease;
+    transition: transform 0.18s var(--smooth-out), opacity 0.16s ease;
 }
 
 .viewer-bottom-dock {
@@ -1316,7 +1327,7 @@ button {
     padding: 8px 10px;
     border-radius: 22px;
     z-index: 25;
-    transition: transform 0.22s var(--smooth-out), opacity 0.18s ease;
+    transition: transform 0.18s var(--smooth-out), opacity 0.16s ease;
 }
 
 .viewer-modal.controls-hidden .viewer-topbar {
@@ -1468,18 +1479,18 @@ button {
     border-radius: 20px;
     padding: 7px;
     background: var(--glass-reflection), var(--bg-modal);
-    backdrop-filter: blur(22px) saturate(190%);
-    -webkit-backdrop-filter: blur(22px) saturate(190%);
+    backdrop-filter: blur(20px) saturate(185%);
+    -webkit-backdrop-filter: blur(20px) saturate(185%);
     border: 1px solid var(--border-subtle);
     border-top: 1px solid var(--border-shine);
     box-shadow: var(--shadow-float);
     z-index: 40;
     transform-origin: top right;
-    animation: oppoMenuPop 0.2s var(--spring-bounce);
+    animation: oppoMenuPop 0.16s var(--spring-bounce);
 }
 
 @keyframes oppoMenuPop {
-    0%   { opacity: 0; transform: scale3d(0.86, 0.86, 1); }
+    0%   { opacity: 0; transform: scale3d(0.88, 0.88, 1); }
     100% { opacity: 1; transform: scale3d(1, 1, 1); }
 }
 
@@ -1565,8 +1576,8 @@ button {
     position: fixed;
     inset: 0;
     background: rgba(8, 11, 20, 0.68);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1581,7 +1592,7 @@ button {
     width: 100%;
     max-width: 370px;
     box-shadow: var(--shadow-float);
-    animation: oppoMenuPop 0.22s var(--spring-bounce);
+    animation: oppoMenuPop 0.18s var(--spring-bounce);
 }
 
 .modal-dialog.modal-large {
@@ -1621,7 +1632,6 @@ button {
 
 .toast {
     background: var(--glass-reflection), var(--bg-glass-heavy);
-    backdrop-filter: blur(16px);
     color: var(--text-main);
     border: 1px solid var(--border-shine);
     border-left: 4px solid var(--primary);
@@ -1630,5 +1640,5 @@ button {
     font-size: 0.78rem;
     font-weight: 700;
     box-shadow: var(--shadow-float);
-    animation: bouncyTabEnter 0.24s var(--spring-bounce);
+    animation: bouncyTabEnter 0.18s var(--smooth-out);
 }
