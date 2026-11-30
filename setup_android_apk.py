@@ -22,7 +22,7 @@ def patch_android_native_files():
         manifest = f.read()
 
     permissions_block = """
-    <!-- PIXORA MediaStore & Scoped Storage Permissions (Android 9 to 14+) -->
+    <!-- PIXORA MediaStore & Scoped Storage Permissions (Android 9 to 15+) -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
@@ -33,8 +33,12 @@ def patch_android_native_files():
 """
     if 'READ_MEDIA_IMAGES' not in manifest:
         manifest = manifest.replace('</manifest>', permissions_block + '\n</manifest>')
-        with open(manifest_path, 'w', encoding='utf-8') as f:
-            f.write(manifest)
+
+    if 'android:hardwareAccelerated="true"' not in manifest:
+        manifest = manifest.replace('<application', '<application android:hardwareAccelerated="true" android:largeHeap="true"', 1)
+
+    with open(manifest_path, 'w', encoding='utf-8') as f:
+        f.write(manifest)
 
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'com', 'pixora', 'gallery')
     os.makedirs(java_dir, exist_ok=True)
@@ -50,12 +54,14 @@ import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.util.Size;
 
 import androidx.core.content.FileProvider;
 
@@ -74,6 +80,8 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(
     name = "PixoraMediaStore",
@@ -98,6 +106,17 @@ public class PixoraMediaStorePlugin extends Plugin {
 
     private static final int DELETE_REQUEST_CODE = 9041;
     private PluginCall savedDeleteCall = null;
+    private final ExecutorService ioPool = Executors.newFixedThreadPool(4);
+    private File thumbCacheDir = null;
+
+    @Override
+    public void load() {
+        super.load();
+        thumbCacheDir = new File(getContext().getCacheDir(), "pixora_thumbs_v2");
+        if (!thumbCacheDir.exists()) {
+            thumbCacheDir.mkdirs();
+        }
+    }
 
     @PluginMethod
     public void requestPermissions(PluginCall call) {
@@ -125,15 +144,76 @@ public class PixoraMediaStorePlugin extends Plugin {
 
     @PluginMethod
     public void getMedia(PluginCall call) {
-        int limit = call.getInt("limit", 450);
-        JSArray items = new JSArray();
+        int limit = call.getInt("limit", 500);
+        ioPool.execute(() -> {
+            JSArray items = new JSArray();
+            queryUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image", items, limit);
+            queryUri(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video", items, limit / 2);
 
-        queryUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image", items, limit);
-        queryUri(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video", items, limit / 2);
+            JSObject ret = new JSObject();
+            ret.put("items", items);
+            call.resolve(ret);
+        });
+    }
 
-        JSObject ret = new JSObject();
-        ret.put("items", items);
-        call.resolve(ret);
+    @PluginMethod
+    public void getThumbnail(PluginCall call) {
+        String idStr = call.getString("id");
+        String uriStr = call.getString("contentUri");
+        String mediaType = call.getString("mediaType", "image");
+
+        if (idStr == null || uriStr == null) {
+            call.reject("Missing id or contentUri");
+            return;
+        }
+
+        ioPool.execute(() -> {
+            try {
+                File cachedFile = new File(thumbCacheDir, "t_" + idStr + ".jpg");
+                if (cachedFile.exists() && cachedFile.length() > 256) {
+                    JSObject ret = new JSObject();
+                    ret.put("thumbUri", Uri.fromFile(cachedFile).toString());
+                    call.resolve(ret);
+                    return;
+                }
+
+                ContentResolver resolver = getContext().getContentResolver();
+                Uri targetUri = Uri.parse(uriStr);
+                Bitmap bmp = null;
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    bmp = resolver.loadThumbnail(targetUri, new Size(360, 360), null);
+                } else {
+                    long numericId = Long.parseLong(idStr);
+                    if ("video".equals(mediaType)) {
+                        bmp = MediaStore.Video.Thumbnails.getThumbnail(
+                            resolver, numericId, MediaStore.Video.Thumbnails.MINI_KIND, null
+                        );
+                    } else {
+                        bmp = MediaStore.Images.Thumbnails.getThumbnail(
+                            resolver, numericId, MediaStore.Images.Thumbnails.MINI_KIND, null
+                        );
+                    }
+                }
+
+                if (bmp != null) {
+                    try (FileOutputStream fos = new FileOutputStream(cachedFile)) {
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 80, fos);
+                        fos.flush();
+                    }
+                    bmp.recycle();
+
+                    JSObject ret = new JSObject();
+                    ret.put("thumbUri", Uri.fromFile(cachedFile).toString());
+                    call.resolve(ret);
+                    return;
+                }
+            } catch (Exception ignored) {}
+
+            JSObject fallback = new JSObject();
+            fallback.put("thumbUri", uriStr);
+            call.resolve(fallback);
+        });
     }
 
     @PluginMethod
@@ -142,7 +222,7 @@ public class PixoraMediaStorePlugin extends Plugin {
         String fileName = call.getString("fileName", "PIXORA_" + System.currentTimeMillis() + ".jpg");
         String mimeType = call.getString("mimeType", "image/jpeg");
         String subFolder = call.getString("subFolder", "PIXORA Edited");
-        saveImageToPicturesFolder(call, base64Data, fileName, mimeType, subFolder);
+        ioPool.execute(() -> saveImageToPicturesFolder(call, base64Data, fileName, mimeType, subFolder));
     }
 
     @PluginMethod
@@ -151,7 +231,7 @@ public class PixoraMediaStorePlugin extends Plugin {
         String fileName = call.getString("fileName", "PIXORA_QR_" + System.currentTimeMillis() + ".png");
         String mimeType = call.getString("mimeType", "image/png");
         String subFolder = call.getString("subFolder", "PIXORA/QR");
-        saveImageToPicturesFolder(call, base64Data, fileName, mimeType, subFolder);
+        ioPool.execute(() -> saveImageToPicturesFolder(call, base64Data, fileName, mimeType, subFolder));
     }
 
     private void saveImageToPicturesFolder(PluginCall call, String base64Data, String fileName, String mimeType, String subFolder) {
@@ -244,99 +324,99 @@ public class PixoraMediaStorePlugin extends Plugin {
         String fileName = call.getString("fileName", "PIXORA_Document_" + System.currentTimeMillis() + ".pdf");
         String subFolder = call.getString("subFolder", "PIXORA/PDF");
 
-        if (base64Data == null || base64Data.isEmpty()) {
-            call.reject("Missing PDF data");
-            return;
-        }
-
-        if (!fileName.toLowerCase().endsWith(".pdf")) {
-            fileName = fileName + ".pdf";
-        }
-
-        try {
-            if (base64Data.contains(",")) {
-                base64Data = base64Data.substring(base64Data.indexOf(",") + 1);
+        ioPool.execute(() -> {
+            if (base64Data == null || base64Data.isEmpty()) {
+                call.reject("Missing PDF data");
+                return;
             }
-            byte[] pdfBytes = Base64.decode(base64Data, Base64.DEFAULT);
-            ContentResolver resolver = getContext().getContentResolver();
+            String cleanB64 = base64Data;
+            String finalName = fileName.toLowerCase().endsWith(".pdf") ? fileName : fileName + ".pdf";
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                String relativeDir = Environment.DIRECTORY_DOCUMENTS + "/" + subFolder;
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativeDir);
-                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            try {
+                if (cleanB64.contains(",")) {
+                    cleanB64 = cleanB64.substring(cleanB64.indexOf(",") + 1);
+                }
+                byte[] pdfBytes = Base64.decode(cleanB64, Base64.DEFAULT);
+                ContentResolver resolver = getContext().getContentResolver();
 
-                Uri collectionUri = MediaStore.Files.getContentUri("external");
-                Uri itemUri = resolver.insert(collectionUri, values);
-
-                if (itemUri == null) {
-                    relativeDir = Environment.DIRECTORY_DOWNLOADS + "/" + subFolder;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    String relativeDir = Environment.DIRECTORY_DOCUMENTS + "/" + subFolder;
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, finalName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
                     values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativeDir);
-                    itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                }
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
 
-                if (itemUri == null) {
-                    call.reject("Failed to create MediaStore PDF entry");
-                    return;
-                }
+                    Uri collectionUri = MediaStore.Files.getContentUri("external");
+                    Uri itemUri = resolver.insert(collectionUri, values);
 
-                try (OutputStream os = resolver.openOutputStream(itemUri)) {
-                    if (os == null) {
-                        call.reject("Failed to open PDF output stream");
+                    if (itemUri == null) {
+                        relativeDir = Environment.DIRECTORY_DOWNLOADS + "/" + subFolder;
+                        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativeDir);
+                        itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    }
+
+                    if (itemUri == null) {
+                        call.reject("Failed to create MediaStore PDF entry");
                         return;
                     }
-                    os.write(pdfBytes);
-                    os.flush();
+
+                    try (OutputStream os = resolver.openOutputStream(itemUri)) {
+                        if (os == null) {
+                            call.reject("Failed to open PDF output stream");
+                            return;
+                        }
+                        os.write(pdfBytes);
+                        os.flush();
+                    }
+
+                    values.clear();
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    resolver.update(itemUri, values, null, null);
+
+                    JSObject ret = new JSObject();
+                    ret.put("saved", true);
+                    ret.put("contentUri", itemUri.toString());
+                    ret.put("folder", subFolder);
+                    ret.put("relativePath", relativeDir);
+                    ret.put("displayPath", relativeDir + "/" + finalName);
+                    ret.put("sizeBytes", pdfBytes.length);
+                    call.resolve(ret);
+                } else {
+                    File docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
+                    File targetDir = new File(docsDir, subFolder);
+                    if (!targetDir.exists() && !targetDir.mkdirs()) {
+                        call.reject("Could not create folder: Documents/" + subFolder);
+                        return;
+                    }
+
+                    File outFile = new File(targetDir, finalName);
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(pdfBytes);
+                        fos.flush();
+                    }
+
+                    MediaScannerConnection.scanFile(
+                        getContext(),
+                        new String[]{ outFile.getAbsolutePath() },
+                        new String[]{ "application/pdf" },
+                        null
+                    );
+
+                    Uri fileUri = getShareableUriForFile(outFile);
+                    JSObject ret = new JSObject();
+                    ret.put("saved", true);
+                    ret.put("contentUri", fileUri.toString());
+                    ret.put("folder", subFolder);
+                    ret.put("relativePath", "Documents/" + subFolder);
+                    ret.put("displayPath", "Documents/" + subFolder + "/" + finalName);
+                    ret.put("sizeBytes", pdfBytes.length);
+                    call.resolve(ret);
                 }
-
-                values.clear();
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                resolver.update(itemUri, values, null, null);
-
-                JSObject ret = new JSObject();
-                ret.put("saved", true);
-                ret.put("contentUri", itemUri.toString());
-                ret.put("folder", subFolder);
-                ret.put("relativePath", relativeDir);
-                ret.put("displayPath", relativeDir + "/" + fileName);
-                ret.put("sizeBytes", pdfBytes.length);
-                call.resolve(ret);
-            } else {
-                File docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
-                File targetDir = new File(docsDir, subFolder);
-                if (!targetDir.exists() && !targetDir.mkdirs()) {
-                    call.reject("Could not create folder: Documents/" + subFolder);
-                    return;
-                }
-
-                File outFile = new File(targetDir, fileName);
-                try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                    fos.write(pdfBytes);
-                    fos.flush();
-                }
-
-                MediaScannerConnection.scanFile(
-                    getContext(),
-                    new String[]{ outFile.getAbsolutePath() },
-                    new String[]{ "application/pdf" },
-                    null
-                );
-
-                Uri fileUri = getShareableUriForFile(outFile);
-                JSObject ret = new JSObject();
-                ret.put("saved", true);
-                ret.put("contentUri", fileUri.toString());
-                ret.put("folder", subFolder);
-                ret.put("relativePath", "Documents/" + subFolder);
-                ret.put("displayPath", "Documents/" + subFolder + "/" + fileName);
-                ret.put("sizeBytes", pdfBytes.length);
-                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("PDF save failed: " + e.getMessage());
             }
-        } catch (Exception e) {
-            call.reject("PDF save failed: " + e.getMessage());
-        }
+        });
     }
 
     @PluginMethod
@@ -489,19 +569,20 @@ public class PixoraMediaStorePlugin extends Plugin {
             int count = 0;
             int idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID);
             int nameCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
-            int bucketCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME);
-            int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE);
-            int wCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.WIDTH);
-            int hCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.HEIGHT);
-            int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE);
-            int dateCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED);
+            int bucketCol = cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME);
+            int sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE);
+            int wCol = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH);
+            int hCol = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT);
+            int mimeCol = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE);
+            int dateCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
 
             while (cursor.moveToNext() && count < maxCount) {
                 long id = cursor.getLong(idCol);
                 Uri contentUri = ContentUris.withAppendedId(baseUri, id);
+                String idStr = String.valueOf(id);
 
                 JSObject obj = new JSObject();
-                obj.put("id", String.valueOf(id));
+                obj.put("id", idStr);
                 obj.put("contentUri", contentUri.toString());
                 obj.put("displayName", cursor.getString(nameCol));
                 obj.put("bucketDisplayName", bucketCol >= 0 && cursor.getString(bucketCol) != null ? cursor.getString(bucketCol) : "Camera");
@@ -511,6 +592,12 @@ public class PixoraMediaStorePlugin extends Plugin {
                 obj.put("mimeType", mimeCol >= 0 ? cursor.getString(mimeCol) : "image/jpeg");
                 obj.put("dateModified", dateCol >= 0 ? cursor.getLong(dateCol) : (System.currentTimeMillis() / 1000));
                 obj.put("mediaType", mediaType);
+
+                // If disk thumbnail cache exists, attach immediately for 0ms load
+                File cachedThumb = new File(thumbCacheDir, "t_" + idStr + ".jpg");
+                if (cachedThumb.exists() && cachedThumb.length() > 256) {
+                    obj.put("cachedThumbUri", Uri.fromFile(cachedThumb).toString());
+                }
 
                 items.put(obj);
                 count++;
@@ -525,7 +612,14 @@ public class PixoraMediaStorePlugin extends Plugin {
     main_act_path = os.path.join(java_dir, 'MainActivity.java')
     main_act_code = """package com.pixora.gallery;
 
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -533,6 +627,45 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(PixoraMediaStorePlugin.class);
         super.onCreate(savedInstanceState);
+        enableHighRefreshRateAndHardwareWebView();
+    }
+
+    private void enableHighRefreshRateAndHardwareWebView() {
+        try {
+            // Request highest supported refresh rate (120Hz / 90Hz) from Android WindowManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Display display = getWindowManager().getDefaultDisplay();
+                Display.Mode[] modes = display.getSupportedModes();
+                Display.Mode bestMode = null;
+                float maxHz = 60f;
+                for (Display.Mode m : modes) {
+                    if (m.getRefreshRate() > maxHz) {
+                        maxHz = m.getRefreshRate();
+                        bestMode = m;
+                    }
+                }
+                if (bestMode != null) {
+                    WindowManager.LayoutParams params = getWindow().getAttributes();
+                    params.preferredDisplayModeId = bestMode.getModeId();
+                    getWindow().setAttributes(params);
+                }
+            }
+
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                WebView webView = getBridge().getWebView();
+                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+                WebSettings settings = webView.getSettings();
+                settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    settings.setOffscreenPreRaster(true);
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                }
+            }
+        } catch (Exception ignored) {}
     }
 }
 """
